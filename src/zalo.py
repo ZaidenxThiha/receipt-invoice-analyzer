@@ -148,7 +148,10 @@ def batch_summary(receipts: list[ReceiptExtraction | None]) -> str:
 
 
 class ZaloReceiptBatch:
-    def __init__(self, token: str, chat_id: str, engine: VLMEngine) -> None:
+    def __init__(
+        self, token: str, chat_id: str, engine: VLMEngine, split_engine: VLMEngine | None = None
+    ) -> None:
+        self.split_engine = split_engine or engine
         self.token = token
         self.chat_id = chat_id
         self.engine = engine
@@ -163,7 +166,7 @@ class ZaloReceiptBatch:
             self.receipts = [extract_photo(url, self.engine) for url in self.photos.values()]
         self.photos = None
         if natural_request is not None:
-            command, names = interpret_split(self.engine, self.receipts, natural_request)
+            command, names = interpret_split(self.split_engine, self.receipts, natural_request)
             _, _, rules, _ = parse_command(command)
             details = []
             if names:

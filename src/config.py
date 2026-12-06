@@ -21,6 +21,8 @@ EVAL_RESULTS_DIR = DATA_DIR / "eval_results"
 DEFAULT_LOCAL_MODEL_ID = "Qwen/Qwen2.5-VL-3B-Instruct"
 DEFAULT_API_BASE_URL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
 DEFAULT_API_MODEL_NAME = "qwen2.5-vl-7b-instruct"
+GWAI_MESSAGES_URL = "https://1gw.gwai.cloud/v1/messages"
+GWAI_MODEL_NAME = "deepseek-v4.1-flash-1017"
 
 DEFAULT_MIN_PIXELS = 256 * 28 * 28   # 200,704 px
 DEFAULT_MAX_PIXELS = 1024 * 28 * 28  # 802,816 px (safe for 16GB unified memory / T4 GPU)

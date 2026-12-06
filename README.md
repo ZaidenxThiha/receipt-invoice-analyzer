@@ -88,6 +88,12 @@ streamlit run app.py
 
 Select the `main` branch and `app.py` as the entry point. Community Cloud installs the lightweight dependencies in `requirements.txt`. Enter a DashScope API key in the hosted sidebar for live extraction.
 
+### Use GWAI DeepSeek
+
+In the Streamlit sidebar, select **API Mode**, choose **GWAI DeepSeek**, and enter your provider's key in **API Key**. Requests use `deepseek-v4.1-flash-1017` at `https://1gw.gwai.cloud/v1/messages`. Selecting this provider sends your receipt image to GWAI for analysis.
+
+For Zalo, set `GWAI_API_KEY` in your local `.env`. Set `ZALO_INFERENCE_BACKEND=gwai` to use DeepSeek for receipts and split instructions. To read receipts with your downloaded Qwen model and use DeepSeek for instructions, set `ZALO_INFERENCE_BACKEND=local` and `ZALO_SPLIT_BACKEND=gwai`. In that setup GWAI receives the split request and extracted item names, while the photo stays with the local receipt model.
+
 ### Connect a Zalo Bot
 
 Create a bot in [Zalo Bot Platform](https://bot.zaloplatforms.com/). In the Streamlit sidebar, open **Zalo bot configuration** and verify the token. Send the bot a text message and click **Check for a private chat ID**, then enter that ID. To test, select **API Mode**, enter your inference API key, send a receipt photo to the bot, and click **Test receipt reply**.

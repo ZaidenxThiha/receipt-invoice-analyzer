@@ -11,9 +11,17 @@ import time
 from abc import ABC, abstractmethod
 from typing import Any, Literal
 
+import httpx
 from PIL import Image
 
-from src.config import AppConfig, detect_device, detect_torch_dtype, get_default_config
+from src.config import (
+    AppConfig,
+    GWAI_MESSAGES_URL,
+    GWAI_MODEL_NAME,
+    detect_device,
+    detect_torch_dtype,
+    get_default_config,
+)
 from src.prompts import (
     EXTRACTION_SYSTEM_PROMPT,
     QA_SYSTEM_PROMPT,
@@ -411,12 +419,97 @@ class OpenAICompatBackend(BaseVLMBackend):
         }
 
 
+class GwaiMessagesBackend(BaseVLMBackend):
+    """DeepSeek through GWAI's Anthropic-compatible Messages endpoint."""
+
+    backend_name = "gwai"
+    model_name = GWAI_MODEL_NAME
+
+    def __init__(self, api_key: str, timeout: float = 120.0) -> None:
+        self.api_key = api_key.strip()
+        self.timeout = timeout
+
+    def generate(
+        self,
+        image: Image.Image | None,
+        system_prompt: str,
+        user_prompt: str,
+        history: list[dict[str, str]] | None = None,
+        max_new_tokens: int | None = None,
+    ) -> tuple[str, dict[str, Any]]:
+        if not self.api_key:
+            raise ValueError("Enter your GWAI API key to use DeepSeek.")
+
+        messages: list[dict[str, Any]] = []
+        image_size = None
+        if image is not None:
+            data_url, image_size = encode_image_to_base64(image)
+            media_header, data = data_url.split(",", 1)
+            media_type = media_header.removeprefix("data:").removesuffix(";base64")
+            first_prompt = history[0]["content"] if history else user_prompt
+            messages.append({
+                "role": "user",
+                "content": [
+                    {
+                        "type": "image",
+                        "source": {"type": "base64", "media_type": media_type, "data": data},
+                    },
+                    {"type": "text", "text": first_prompt},
+                ],
+            })
+            if history:
+                messages.extend(history[1:])
+                messages.append({"role": "user", "content": user_prompt})
+        else:
+            messages.append({"role": "user", "content": user_prompt})
+
+        try:
+            response = httpx.post(
+                GWAI_MESSAGES_URL,
+                headers={
+                    "x-api-key": self.api_key,
+                    "anthropic-version": "2023-06-01",
+                    "content-type": "application/json",
+                },
+                json={
+                    "model": self.model_name,
+                    "max_tokens": max_new_tokens or 1024,
+                    "system": system_prompt,
+                    "messages": messages,
+                },
+                timeout=self.timeout,
+                follow_redirects=False,
+            )
+            response.raise_for_status()
+            body = response.json()
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            if status in (401, 403):
+                raise RuntimeError("GWAI rejected the API key or model access.") from None
+            if status == 429:
+                raise RuntimeError("GWAI rate or quota limit reached.") from None
+            raise RuntimeError(f"GWAI request failed (HTTP {status}).") from None
+        except (httpx.RequestError, ValueError):
+            raise RuntimeError("Could not read a response from GWAI.") from None
+
+        blocks = body.get("content") if isinstance(body, dict) else None
+        if not isinstance(blocks, list):
+            raise RuntimeError("GWAI returned an unexpected response.")
+        text = "\n".join(
+            block["text"] for block in blocks
+            if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str)
+        ).strip()
+        if not text:
+            raise RuntimeError("GWAI returned no text.")
+        return text, {"source_size": image_size, "coord_space": "auto"}
+
+
 class VLMEngine:
     """High-level facade wrapping interchangeable local and API VLM backends."""
 
     def __init__(
         self,
-        backend: Literal["local", "api"] = "local",
+        backend: Literal["local", "api", "gwai"] = "local",
         config: AppConfig | None = None,
         custom_backend: BaseVLMBackend | None = None,
     ) -> None:
@@ -441,8 +534,10 @@ class VLMEngine:
                 temperature=self.config.temperature,
                 timeout=self.config.request_timeout,
             )
+        elif backend == "gwai":
+            self.backend = GwaiMessagesBackend(self.config.api_key, timeout=self.config.request_timeout)
         else:
-            raise ValueError(f"Unsupported backend: {backend!r}. Use 'local' or 'api'.")
+            raise ValueError(f"Unsupported backend: {backend!r}. Use 'local', 'api', or 'gwai'.")
 
     @property
     def model_name(self) -> str:

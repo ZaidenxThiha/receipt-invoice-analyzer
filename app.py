@@ -18,6 +18,8 @@ from src.config import (
     DEFAULT_API_BASE_URL,
     DEFAULT_API_MODEL_NAME,
     EVAL_RESULTS_DIR,
+    GWAI_MESSAGES_URL,
+    GWAI_MODEL_NAME,
     REAL_SAMPLES_DIR,
     RESOLUTION_PRESETS,
     AppConfig,
@@ -237,7 +239,7 @@ def build_engine(
     cfg.api_base_url = api_base_url
     cfg.api_key = api_key
     cfg.api_model_name = api_model
-    return VLMEngine(backend="api", config=cfg)
+    return VLMEngine(backend="gwai" if api_base_url == GWAI_MESSAGES_URL else "api", config=cfg)
 
 
 def list_sample_images() -> list[Path]:
@@ -305,7 +307,13 @@ with st.sidebar:
     st.markdown("---")
 
     if backend_mode == "API Mode":
-        if local_inference_available:
+        provider = st.selectbox("API provider", ["DashScope / OpenAI-compatible", "GWAI DeepSeek"])
+        if provider == "GWAI DeepSeek":
+            api_base_url = GWAI_MESSAGES_URL
+            api_model = GWAI_MODEL_NAME
+            key_help = "Enter the API key issued by your GWAI provider."
+            st.caption(f"Model: {api_model}")
+        elif local_inference_available:
             api_base_url = st.text_input("API Base URL", value=default_cfg.api_base_url)
             api_model = st.text_input("Model Name", value=default_cfg.api_model_name)
             key_help = "Loaded from .env if set. Leave blank for local vLLM/Ollama servers."
@@ -316,7 +324,8 @@ with st.sidebar:
             st.caption(f"Hosted inference uses DashScope ({api_model}).")
         api_key = st.text_input(
             "API Key",
-            value=default_cfg.api_key if local_inference_available else "",
+            value=default_cfg.api_key if local_inference_available and provider != "GWAI DeepSeek" else "",
+            key=f"api_key_{provider}",
             type="password",
             help=key_help,
         )
