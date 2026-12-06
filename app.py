@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+from html import escape
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +15,8 @@ import streamlit as st
 from PIL import Image
 
 from src.config import (
+    DEFAULT_API_BASE_URL,
+    DEFAULT_API_MODEL_NAME,
     EVAL_RESULTS_DIR,
     REAL_SAMPLES_DIR,
     RESOLUTION_PRESETS,
@@ -26,6 +30,7 @@ from src.schema import InferenceResult, ReceiptExtraction, VerificationResult
 from src.verifier import verify_receipt
 from src.visualizer import count_grounded_fields, draw_grounded_boxes, get_field_legend
 from src.vlm_engine import VLMEngine
+from src.zalo import ZaloError, call_zalo, reply_to_photo
 
 # ---------------------------------------------------------------------------
 # Page Configuration & Minimalist White Theme CSS
@@ -283,13 +288,16 @@ def reset_analysis_state(new_hash: str) -> None:
 init_session_state()
 default_cfg = get_default_config()
 device_name = get_device_display_name(detect_device())
+local_inference_available = all(
+    find_spec(package) for package in ("torch", "transformers", "qwen_vl_utils")
+)
 
 with st.sidebar:
     st.markdown("### Configuration")
 
     backend_mode = st.radio(
         "Inference Backend",
-        options=["Local Qwen2.5-VL-3B", "API Mode"],
+        options=["Local Qwen2.5-VL-3B", "API Mode"] if local_inference_available else ["API Mode"],
         index=0,
         help="Switch between local Hugging Face inference and any OpenAI-compatible VLM gateway.",
     )
@@ -297,22 +305,20 @@ with st.sidebar:
     st.markdown("---")
 
     if backend_mode == "API Mode":
-        api_base_url = st.text_input(
-            "API Base URL",
-            value=default_cfg.api_base_url,
-            placeholder="https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
-        )
+        if local_inference_available:
+            api_base_url = st.text_input("API Base URL", value=default_cfg.api_base_url)
+            api_model = st.text_input("Model Name", value=default_cfg.api_model_name)
+            key_help = "Loaded from .env if set. Leave blank for local vLLM/Ollama servers."
+        else:
+            api_base_url = DEFAULT_API_BASE_URL
+            api_model = DEFAULT_API_MODEL_NAME
+            key_help = "Enter your DashScope API key."
+            st.caption(f"Hosted inference uses DashScope ({api_model}).")
         api_key = st.text_input(
             "API Key",
-            value=default_cfg.api_key,
+            value=default_cfg.api_key if local_inference_available else "",
             type="password",
-            placeholder="sk-...",
-            help="Loaded from .env if set. Leave blank for local vLLM/Ollama servers.",
-        )
-        api_model = st.text_input(
-            "Model Name",
-            value=default_cfg.api_model_name,
-            placeholder="qwen2.5-vl-7b-instruct",
+            help=key_help,
         )
         local_model_id = default_cfg.local_model_id
         min_pixels = default_cfg.min_pixels
@@ -334,6 +340,47 @@ with st.sidebar:
         )
         min_pixels, max_pixels = RESOLUTION_PRESETS[preset_name]
         st.caption(f"Device: **{device_name}** · max_pixels: `{max_pixels:,}`")
+
+    st.markdown("---")
+    with st.expander("Zalo bot configuration"):
+        st.caption("Create a bot in Zalo Bot Manager. Use a private chat to test receipt replies.")
+        zalo_token = st.text_input("Zalo bot token", type="password")
+        zalo_chat_id = st.text_input("Private Zalo chat ID")
+        if st.button("Check bot token"):
+            try:
+                call_zalo(zalo_token.strip(), "getMe")
+                st.success("Zalo bot token verified.")
+            except ZaloError as exc:
+                st.error(str(exc))
+
+        if st.button("Check for a private chat ID"):
+            try:
+                event = call_zalo(zalo_token.strip(), "getUpdates", {"timeout": 5}).get("result") or {}
+                chat = (event.get("message") or {}).get("chat") or {}
+                if chat.get("chat_type") == "PRIVATE" and chat.get("id"):
+                    st.info(f"Private chat ID: {chat['id']}")
+                else:
+                    st.info("Send a text message to the bot in a private chat and try again.")
+            except ZaloError as exc:
+                st.error(str(exc))
+
+        st.caption("A test sends the photo to your configured inference API. Use the bot worker for automatic replies.")
+        if st.button("Test receipt reply"):
+            if backend_mode != "API Mode" or not api_key.strip() or not zalo_chat_id.strip():
+                st.error("Select API Mode and enter an API key and private Zalo chat ID.")
+            else:
+                try:
+                    token = zalo_token.strip()
+                    event = call_zalo(token, "getUpdates", {"timeout": 5}).get("result") or {}
+                    engine = build_engine(
+                        backend_mode, api_base_url, api_key, api_model, local_model_id, min_pixels, max_pixels
+                    )
+                    if reply_to_photo(token, event, engine, zalo_chat_id.strip()):
+                        st.success("Reply sent to the configured Zalo chat.")
+                    else:
+                        st.info("Send a receipt photo in the configured private chat and try again.")
+                except ZaloError as exc:
+                    st.error(str(exc))
 
     st.markdown("---")
     st.markdown("### Quick-Load Samples")
@@ -369,7 +416,7 @@ st.markdown(
             <p class="app-title">Multi-Lingual Receipt & Invoice Analyzer</p>
             <p class="app-subtitle">Qwen2.5-VL · Structured Extraction · Visual Grounding · Arithmetic Verification · Document Q&A</p>
         </div>
-        <span class="pill pill-blue">{backend_mode} · {device_name if backend_mode.startswith("Local") else api_model}</span>
+        <span class="pill pill-blue">{backend_mode} · {device_name if backend_mode.startswith("Local") else escape(api_model)}</span>
     </div>
     """,
     unsafe_allow_html=True,

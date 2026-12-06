@@ -59,7 +59,7 @@ A complete Computer Vision course project demonstrating end-to-end **Document Un
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-local.txt
 ```
 
 ### 2. Configure Environment Variables (Optional — for API Mode)
@@ -83,6 +83,22 @@ streamlit run app.py
 ```
 - **Local Mode (`Local Qwen2.5-VL-3B`)**: Select **Local Qwen2.5-VL-3B** in the sidebar. On first run, `Qwen/Qwen2.5-VL-3B-Instruct` is downloaded from Hugging Face and automatically loaded onto `MPS` (Apple Silicon), `CUDA`, or `CPU`.
 - **API Mode (`API Mode`)**: Select **API Mode** in the sidebar, enter your OpenAI-compatible `API Base URL`, `API Key`, and `Model Name` (or pre-fill via `.env`), and analyze receipts in real time.
+
+### Deploy on Streamlit Community Cloud
+
+Select the `main` branch and `app.py` as the entry point. Community Cloud installs the lightweight dependencies in `requirements.txt`. Enter a DashScope API key in the hosted sidebar for live extraction.
+
+### Connect a Zalo Bot
+
+Create a bot in [Zalo Bot Platform](https://bot.zaloplatforms.com/). In the Streamlit sidebar, open **Zalo bot configuration** and verify the token. Send the bot a text message and click **Check for a private chat ID**, then enter that ID. To test, select **API Mode**, enter your inference API key, send a receipt photo to the bot, and click **Test receipt reply**.
+
+For automatic replies, set `ZALO_BOT_TOKEN`, `ZALO_CHAT_ID`, and `API_KEY` in your environment or local `.env`. The worker processes photos from the configured private chat and sends them to the configured inference provider. Run one worker on a machine that stays on:
+
+```bash
+python -m scripts.run_zalo_bot
+```
+
+The worker uses Zalo long polling for development and demos. Pause it before using the website's polling buttons. Zalo recommends a webhook for a production service. See the [Zalo getUpdates guide](https://docs.zaloplatforms.com/docs/BOT/apis/getUpdates).
 
 ### Run the `CORD-v2` Benchmark Evaluation
 ```bash

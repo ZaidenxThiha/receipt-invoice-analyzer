@@ -10,6 +10,7 @@ env/
 
 # Environment secrets
 .env
+.streamlit/secrets.toml
 
 # OS & editor artifacts
 .DS_Store
