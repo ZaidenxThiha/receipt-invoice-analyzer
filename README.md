@@ -96,7 +96,7 @@ For Zalo, set `GWAI_API_KEY` in your local `.env`. Set `ZALO_INFERENCE_BACKEND=g
 
 ### Connect a Zalo Bot
 
-Create a bot in [Zalo Bot Platform](https://bot.zaloplatforms.com/). In the Streamlit sidebar, open **Zalo bot configuration** and verify the token. Send the bot a text message and click **Check for a private chat ID**, then enter that ID. To test, select **API Mode**, enter your inference API key, send a receipt photo to the bot, and click **Test receipt reply**.
+Create a bot in [Zalo Bot Platform](https://bot.zaloplatforms.com/). In the Streamlit sidebar, open **Zalo bot configuration** and verify the token. Send the bot a text message and click **Find my private Zalo chat ID** to fill the field automatically. To test, select **API Mode**, enter your inference API key, send a receipt photo to the bot, and click **Test receipt reply**.
 
 For automatic replies, set `ZALO_BOT_TOKEN`, `ZALO_CHAT_ID`, and `API_KEY` in your environment or local `.env`. The worker processes photos from the configured private chat and sends them to the configured inference provider. Run one worker on a machine that stays on:
 

@@ -352,9 +352,10 @@ with st.sidebar:
 
     st.markdown("---")
     with st.expander("Zalo bot configuration"):
-        st.caption("Create a bot in Zalo Bot Manager. Use a private chat to test receipt replies.")
+        st.link_button("Open Zalo Bot Platform", "https://bot.zaloplatforms.com/")
+        st.markdown("[How to create a bot and get its token](https://docs.zaloplatforms.com/docs/BOT/create_bot)")
+        st.caption("In Zalo, open Bot Manager and create your bot. Zalo sends its token in a message.")
         zalo_token = st.text_input("Zalo bot token", type="password")
-        zalo_chat_id = st.text_input("Private Zalo chat ID")
         if st.button("Check bot token"):
             try:
                 call_zalo(zalo_token.strip(), "getMe")
@@ -362,17 +363,20 @@ with st.sidebar:
             except ZaloError as exc:
                 st.error(str(exc))
 
-        if st.button("Check for a private chat ID"):
+        st.caption("Open a private chat with your new bot and send it a text message before looking up the chat ID.")
+        if st.button("Find my private Zalo chat ID"):
             try:
                 event = call_zalo(zalo_token.strip(), "getUpdates", {"timeout": 5}).get("result") or {}
                 chat = (event.get("message") or {}).get("chat") or {}
                 if chat.get("chat_type") == "PRIVATE" and chat.get("id"):
-                    st.info(f"Private chat ID: {chat['id']}")
+                    st.session_state["zalo_chat_id"] = str(chat["id"])
+                    st.success("Private chat ID found.")
                 else:
                     st.info("Send a text message to the bot in a private chat and try again.")
             except ZaloError as exc:
                 st.error(str(exc))
 
+        zalo_chat_id = st.text_input("Private Zalo chat ID", key="zalo_chat_id")
         st.caption("A test sends one photo to your configured inference API.")
         st.caption("With the bot worker running, send /batch in Zalo, then up to 10 photos. Describe how to split the bill in English or Vietnamese, or send /done for totals.")
         if st.button("Test receipt reply"):
