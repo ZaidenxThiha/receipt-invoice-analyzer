@@ -1,0 +1,25 @@
+{
+  "name": "ReceiptLens — Multi-Lingual Receipt Analyzer",
+  "short_name": "ReceiptLens",
+  "description": "Scan Vietnamese, English, and multi-lingual receipts with Qwen2.5-VL visual grounding, arithmetic audit, and Document Q&A.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FAFAFA",
+  "theme_color": "#FFFFFF",
+  "icons": [
+    {
+      "src": "/static/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/static/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+.env
+.env.*
+.git/
+.venv/
+.streamlit/
+data/eval_results/
+eval/
+scripts/
+tests/

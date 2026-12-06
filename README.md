@@ -77,12 +77,27 @@ cp .env.example .env
 pytest -v tests/
 ```
 
-### Launch the Streamlit Web App
+### Launch the Customer Mobile Web App (Native-Feel PWA)
+Run this on your laptop, then open the printed Wi-Fi URL on your phone (or tap **Share → Add to Home Screen** on iOS Safari / Android Chrome to install it like a native app):
+
+```bash
+# Start customer mobile web app using local Qwen2.5-VL-3B on your laptop (MPS/CUDA/CPU)
+python -m mobile_app.server --port 8000 --preload
+
+# Optional: run mobile web app backed by your .env OpenAI-compatible API
+python -m mobile_app.server --port 8000 --backend api
+```
+
+### Launch the Streamlit Dashboard & Benchmark UI
 ```bash
 streamlit run app.py
 ```
 - **Local Mode (`Local Qwen2.5-VL-3B`)**: Select **Local Qwen2.5-VL-3B** in the sidebar. On first run, `Qwen/Qwen2.5-VL-3B-Instruct` is downloaded from Hugging Face and automatically loaded onto `MPS` (Apple Silicon), `CUDA`, or `CPU`.
 - **API Mode (`API Mode`)**: Select **API Mode** in the sidebar, enter your OpenAI-compatible `API Base URL`, `API Key`, and `Model Name` (or pre-fill via `.env`), and analyze receipts in real time.
+
+### Deploy ReceiptLens on Vercel
+
+Create a separate Vercel project for ReceiptLens. The repository's Vercel entry point is `mobile_app.server:app`. In the project's production environment variables, add `GWAI_API_KEY` for the default hosted model. For a different OpenAI-compatible provider, set `MOBILE_BACKEND=api` and configure `API_BASE_URL`, `MODEL_NAME`, and `API_KEY` in Vercel. The credentials are read by the server.
 
 ### Deploy on Streamlit Community Cloud
 

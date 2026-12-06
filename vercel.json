@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "mobile_app/server.py": {
+      "maxDuration": 180,
+      "includeFiles": "{mobile_app/static/**,data/real_samples/**}"
+    }
+  }
+}

@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FFFFFF">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="ReceiptLens">
+  <meta name="description" content="Scan receipts, verify bill totals, split expenses, and ask questions on mobile.">
+  <title>ReceiptLens</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <link rel="stylesheet" href="/static/tokens.css">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top App Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 3h16v18l-3-2-3 2-2-2-2 2-3-2-3 2V3z"></path>
+            <path d="M8 8h8"></path>
+            <path d="M8 12h8"></path>
+            <path d="M8 16h5"></path>
+          </svg>
+        </span>
+        <h1 class="brand-name">ReceiptLens</h1>
+      </div>
+      <button type="button" class="topbar-action" id="btnNewScanTop" hidden>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 5v14M5 12h14"></path>
+        </svg>
+        <span>New scan</span>
+      </button>
+    </header>
+
+    <!-- Hidden native camera & photo library inputs -->
+    <input type="file" id="cameraInput" accept="image/*" capture="environment" class="sr-only">
+    <input type="file" id="galleryInput" accept="image/*" class="sr-only">
+
+    <main class="app-main">
+      <!-- ==================== TAB 1: SCAN ==================== -->
+      <section class="screen is-active" id="screenScan" aria-label="Scan receipt">
+        <div class="scan-intro">
+          <h2 class="scan-title">Scan any receipt</h2>
+          <p class="scan-lead">Snap a photo to read every item, check the total, and split the bill.</p>
+        </div>
+
+        <div class="capture-stage">
+          <div class="viewfinder" id="viewfinder">
+            <div id="viewfinderEmpty">
+              <div class="viewfinder-icon" aria-hidden="true">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                  <circle cx="12" cy="13" r="4"></circle>
+                </svg>
+              </div>
+              <p class="viewfinder-title">Point camera at your receipt</p>
+              <p class="viewfinder-sub">Works with English, Vietnamese, and international bills</p>
+            </div>
+
+            <img id="previewImage" class="preview-img" alt="Selected receipt preview" hidden>
+
+            <div class="scan-overlay" id="scanOverlay" hidden>
+              <div class="scan-laser" aria-hidden="true"></div>
+              <div class="scan-status-pill" role="status" aria-live="polite">
+                <span class="spinner-ring" aria-hidden="true"></span>
+                <span id="scanStatusText">Reading your receipt...</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="capture-actions" id="captureActions">
+            <button type="button" class="btn btn-primary" id="btnTakePhoto">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                <circle cx="12" cy="13" r="4"></circle>
+              </svg>
+              <span>Camera</span>
+            </button>
+            <button type="button" class="btn btn-secondary" id="btnChoosePhoto">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                <polyline points="21 15 16 10 5 21"></polyline>
+              </svg>
+              <span>Photos</span>
+            </button>
+          </div>
+
+          <div class="scan-cta-row" id="scanCtaRow" hidden>
+            <button type="button" class="btn btn-soft" id="btnRetake">Retake</button>
+            <button type="button" class="btn btn-primary" id="btnScanNow">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+                <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+                <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+                <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+                <line x1="7" y1="12" x2="17" y2="12"></line>
+              </svg>
+              <span>Scan receipt</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Example Receipts Strip -->
+        <div id="examplesBlock">
+          <p class="section-heading">Or try an example receipt</p>
+          <div class="samples-strip" id="samplesStrip"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: RECEIPT DETAIL ==================== -->
+      <section class="screen" id="screenReceipt" aria-label="Receipt details">
+        <div class="empty-state" id="receiptEmpty">
+          <div class="empty-icon" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 3h16v18l-3-2-3 2-2-2-2 2-3-2-3 2V3z"></path>
+              <path d="M8 9h8M8 13h6"></path>
+            </svg>
+          </div>
+          <p class="empty-title">No receipt scanned yet</p>
+          <p class="empty-text">Take a photo of a bill to see every line item and check the total.</p>
+          <button type="button" class="btn btn-primary btn-sm" id="btnGoToScan">Scan a receipt</button>
+        </div>
+
+        <div id="receiptContent" class="receipt-content" hidden>
+          <!-- Merchant & Total Hero -->
+          <article class="card receipt-hero">
+            <div class="receipt-hero-top">
+              <div>
+                <h2 class="merchant-name" id="resMerchant">—</h2>
+                <p class="receipt-meta" id="resMeta">—</p>
+              </div>
+              <span class="lang-chip" id="resLang">EN</span>
+            </div>
+            <div class="total-row">
+              <span class="total-label">Total</span>
+              <span class="total-amount tabular" id="resTotal">—</span>
+            </div>
+          </article>
+
+          <!-- Bill Verification Banner -->
+          <div class="verify-banner is-match" id="verifyBanner" role="status">
+            <div class="verify-head" id="verifyHead"></div>
+            <p class="verify-desc" id="verifyDesc"></p>
+            <details class="verify-details" id="verifyDetails" hidden>
+              <summary>View calculation checks</summary>
+              <ul class="verify-check-list" id="verifyCheckList"></ul>
+            </details>
+          </div>
+
+          <!-- Highlighted Photo Preview -->
+          <article class="card">
+            <div class="photo-card-head">
+              <p class="section-heading" style="margin:0;">Receipt scan</p>
+              <div class="segmented" role="tablist" aria-label="Receipt image mode">
+                <button type="button" class="seg-btn is-active" id="btnViewHighlighted" role="tab" aria-selected="true">Highlighted</button>
+                <button type="button" class="seg-btn" id="btnViewOriginal" role="tab" aria-selected="false">Original</button>
+              </div>
+            </div>
+            <button type="button" class="result-photo-btn" id="btnOpenLightbox" aria-label="View full-screen receipt photo">
+              <img id="resPhoto" class="result-photo" alt="Scanned receipt">
+              <span class="zoom-hint">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                  <line x1="11" y1="8" x2="11" y2="14"></line>
+                  <line x1="8" y1="11" x2="14" y2="11"></line>
+                </svg>
+                <span>Zoom</span>
+              </span>
+            </button>
+            <div class="legend-row" id="resLegend"></div>
+          </article>
+
+          <!-- Line Items & Totals Breakdown -->
+          <article class="card">
+            <p class="section-heading">Items (<span id="resItemCount">0</span>)</p>
+            <ul class="items-list" id="resItemsList"></ul>
+            <div class="totals-breakdown" id="resBreakdown"></div>
+          </article>
+
+          <!-- Split Bill Utility -->
+          <article class="card" id="splitCard">
+            <p class="section-heading">Split this bill</p>
+            <div class="split-controls">
+              <div class="split-row">
+                <span class="split-label">People</span>
+                <div class="stepper">
+                  <button type="button" class="stepper-btn" id="btnSplitMinus" aria-label="Decrease people">−</button>
+                  <span class="stepper-val tabular" id="splitPeopleVal">2</span>
+                  <button type="button" class="stepper-btn" id="btnSplitPlus" aria-label="Increase people">+</button>
+                </div>
+              </div>
+              <div class="split-row">
+                <span class="split-label">Tip</span>
+                <div class="tip-chips" id="tipChips">
+                  <button type="button" class="chip-btn is-active" data-tip="0">0%</button>
+                  <button type="button" class="chip-btn" data-tip="5">5%</button>
+                  <button type="button" class="chip-btn" data-tip="10">10%</button>
+                  <button type="button" class="chip-btn" data-tip="15">15%</button>
+                </div>
+              </div>
+              <div class="split-output">
+                <span class="split-output-label" id="splitOutputLabel">Each person pays</span>
+                <span class="split-output-val tabular" id="splitPerPerson">—</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Customer Quick Actions -->
+          <div class="result-actions">
+            <button type="button" class="action-tile" id="btnShareReceipt">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="18" cy="5" r="3"></circle>
+                <circle cx="6" cy="12" r="3"></circle>
+                <circle cx="18" cy="19" r="3"></circle>
+                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+              </svg>
+              <span>Share</span>
+            </button>
+            <button type="button" class="action-tile" id="btnExportCsv">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>Export CSV</span>
+            </button>
+            <button type="button" class="action-tile" id="btnJumpAsk">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+              </svg>
+              <span>Ask AI</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: ASK ASSISTANT ==================== -->
+      <section class="screen" id="screenAsk" aria-label="Ask about receipt">
+        <div class="empty-state" id="askEmpty">
+          <div class="empty-icon" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            </svg>
+          </div>
+          <p class="empty-title">Ask anything about your bill</p>
+          <p class="empty-text">Scan a receipt first, then ask about items, tax rates, or translations.</p>
+          <button type="button" class="btn btn-primary btn-sm" id="btnAskGoScan">Scan a receipt</button>
+        </div>
+
+        <div id="askActive" class="ask-active" hidden>
+          <div class="chat-context-bar">
+            <img id="askThumb" class="chat-context-thumb" alt="Active receipt thumbnail">
+            <div class="chat-context-info">
+              <p class="chat-context-title" id="askMerchant">—</p>
+              <p class="chat-context-sub tabular" id="askSub">—</p>
+            </div>
+          </div>
+
+          <div class="starter-chips" id="starterChips"></div>
+          <div class="chat-thread" id="chatThread" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: WALLET / MY RECEIPTS ==================== -->
+      <section class="screen" id="screenWallet" aria-label="Saved receipts">
+        <div class="wallet-summary">
+          <p class="wallet-label">Tracked spending on this device</p>
+          <div class="wallet-totals tabular" id="walletTotals">0</div>
+          <p class="wallet-count" id="walletCount">0 saved receipts</p>
+        </div>
+
+        <div class="search-box">
+          <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input type="search" id="walletSearch" class="search-input" placeholder="Search store or item..." aria-label="Search saved receipts">
+        </div>
+
+        <div class="history-list" id="historyList"></div>
+
+        <div class="empty-state" id="walletEmpty">
+          <div class="empty-icon" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+              <line x1="2" y1="10" x2="22" y2="10"></line>
+            </svg>
+          </div>
+          <p class="empty-title">Your receipt wallet is empty</p>
+          <p class="empty-text">Every receipt you scan is saved here automatically for quick lookup.</p>
+        </div>
+      </section>
+    </main>
+
+    <!-- Sticky Chat Composer (visible only on Ask tab with an active receipt) -->
+    <form class="chat-composer" id="chatComposer" hidden>
+      <input type="text" id="chatInput" class="chat-input" placeholder="Ask about this receipt..." autocomplete="off">
+      <button type="submit" class="send-btn" id="btnSendChat" aria-label="Send question">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="22" y1="2" x2="11" y2="13"></line>
+          <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+        </svg>
+      </button>
+    </form>
+
+    <!-- Bottom Tab Navigation -->
+    <nav class="tabbar" aria-label="Primary navigation">
+      <button type="button" class="tab-btn is-active" data-tab="scan" id="tabScan">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+          <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+          <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+          <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+          <line x1="7" y1="12" x2="17" y2="12"></line>
+        </svg>
+        <span>Scan</span>
+      </button>
+
+      <button type="button" class="tab-btn" data-tab="receipt" id="tabReceipt">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 3h16v18l-3-2-3 2-2-2-2 2-3-2-3 2V3z"></path>
+          <path d="M8 9h8M8 13h6"></path>
+        </svg>
+        <span>Receipt</span>
+      </button>
+
+      <button type="button" class="tab-btn" data-tab="ask" id="tabAsk">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+        </svg>
+        <span>Ask</span>
+      </button>
+
+      <button type="button" class="tab-btn" data-tab="wallet" id="tabWallet">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+          <line x1="2" y1="10" x2="22" y2="10"></line>
+        </svg>
+        <span>Wallet</span>
+        <span class="tab-badge" id="walletBadge" hidden>0</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Full-Screen Receipt Lightbox Dialog -->
+  <dialog class="lightbox" id="lightboxDialog" closedby="any" aria-label="Full screen receipt photo">
+    <div class="lightbox-shell">
+      <div class="lightbox-bar">
+        <div class="segmented" role="tablist" aria-label="Lightbox image view">
+          <button type="button" class="seg-btn is-active" id="lbViewHighlighted">Highlighted</button>
+          <button type="button" class="seg-btn" id="lbViewOriginal">Original</button>
+        </div>
+        <button type="button" class="lightbox-close" id="btnCloseLightbox" aria-label="Close photo viewer">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="lightbox-img-wrap">
+        <img id="lightboxImg" class="lightbox-img" alt="Zoomed receipt">
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
