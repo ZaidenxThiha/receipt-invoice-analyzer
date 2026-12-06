@@ -98,7 +98,16 @@ For automatic replies, set `ZALO_BOT_TOKEN`, `ZALO_CHAT_ID`, and `API_KEY` in yo
 python -m scripts.run_zalo_bot
 ```
 
-In Zalo, send `/batch`, then send up to 10 receipt photos. At 10 photos the bot replies automatically with one summary. Use `/done` for a smaller batch or `/cancel` to discard it. The summary lists individual receipts and adds readable totals by currency. Send one photo outside batch mode for an immediate individual reply.
+In Zalo, send `/batch`, then upload up to 10 receipt photos. The bot waits for your command, including after the tenth photo. People are identified by number. Send `/split` in Zalo for help.
+
+- `/split 3` splits the bill equally.
+- `split for 3 ppl and one is not drink coffee at all` splits coffee among people 1 and 2, with person 3 paying a share of the rest.
+- `/split 3; coffee=1,2; pizza=1,3; soda=2` assigns items to selected people.
+- `/split 3; percent=50,30,20` or `/split 3; weights=2,1,1` splits shared charges by percentages or weights. Either can be combined with item assignments.
+- `/split 3; exact=50000,30000,20000` checks exact shares against the total for a single currency.
+- `/done` shows receipt totals. `/cancel` discards the batch. Start a new batch with `/batch`. Sending one photo outside batch mode still produces an individual reply.
+
+Taxes, fees and discounts are shared with the remaining bill. Splits keep currencies separate and report receipts with insufficient data. You can run another split on the same batch until you start a new one. The worker keeps the batch in memory.
 
 To use the downloaded model, install the local dependencies and set `ZALO_INFERENCE_BACKEND=local`. The worker still needs your Zalo token and private chat ID. Photos are fetched from Zalo, and receipt extraction runs on your machine.
 

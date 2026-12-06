@@ -365,7 +365,7 @@ with st.sidebar:
                 st.error(str(exc))
 
         st.caption("A test sends one photo to your configured inference API.")
-        st.caption("With the bot worker running, send /batch in Zalo, then up to 10 photos. Send /done to finish early.")
+        st.caption("With the bot worker running, send /batch in Zalo, then up to 10 photos. Send /split for commands or /done for totals.")
         if st.button("Test receipt reply"):
             if backend_mode != "API Mode" or not api_key.strip() or not zalo_chat_id.strip():
                 st.error("Select API Mode and enter an API key and private Zalo chat ID.")
