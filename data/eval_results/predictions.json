@@ -1,0 +1,1261 @@
+{
+  "dataset": "naver-clova-ix/cord-v2",
+  "split": "test",
+  "num_samples": 10,
+  "backend": "local",
+  "model_name": "Qwen/Qwen2.5-VL-3B-Instruct",
+  "device": "mps",
+  "timestamp_utc": "2026-12-05T04:27:11.441248+00:00",
+  "samples": [
+    {
+      "sample_id": 0,
+      "ground_truth": {
+        "total": "60.000",
+        "subtotal": "60.000",
+        "tax": "5.455",
+        "item_count": 1,
+        "menu_names": [
+          "-TICKET CP"
+        ]
+      },
+      "prediction": {
+        "merchant": {
+          "value": "EDC Cimb Niaga",
+          "bbox_2d": [
+            49,
+            399,
+            129,
+            408
+          ]
+        },
+        "date": {
+          "value": "901015",
+          "bbox_2d": [
+            49,
+            399,
+            129,
+            408
+          ]
+        },
+        "currency": "IDR",
+        "items": [
+          {
+            "name": "-TICKET CP",
+            "qty": 2.0,
+            "unit_price": 60000.0,
+            "total_price": 60000.0,
+            "bbox_2d": null
+          }
+        ],
+        "subtotal": {
+          "value": "60.000",
+          "bbox_2d": null
+        },
+        "tax": {
+          "value": "5.455",
+          "bbox_2d": null
+        },
+        "total": {
+          "value": "60.000",
+          "bbox_2d": null
+        },
+        "language": "id",
+        "discount": {
+          "value": "-60.000",
+          "bbox_2d": null
+        },
+        "payment_method": "Card"
+      },
+      "verification": {
+        "status": "MISMATCH",
+        "items_sum": 60000.0,
+        "extracted_subtotal": 60000.0,
+        "extracted_tax": 5455.0,
+        "extracted_discount": 60000.0,
+        "extracted_total": 60000.0,
+        "expected_total": 5455.0,
+        "delta": -54545.0,
+        "relative_error": 0.909083,
+        "checks": [
+          {
+            "name": "Items vs Subtotal",
+            "formula": "Σ items (60000) == subtotal (60000)",
+            "expected": 60000.0,
+            "actual": 60000.0,
+            "delta": 0.0,
+            "passed": true
+          },
+          {
+            "name": "Subtotal + Tax vs Total",
+            "formula": "subtotal (60000) + tax (5455) - discount (60000) == total (60000)",
+            "expected": 5455.0,
+            "actual": 60000.0,
+            "delta": -54545.0,
+            "passed": false
+          },
+          {
+            "name": "Items + Tax vs Total",
+            "formula": "Σ items (60000) + tax (5455) - discount (60000) == total (60000)",
+            "expected": 5455.0,
+            "actual": 60000.0,
+            "delta": -54545.0,
+            "passed": false
+          }
+        ],
+        "item_warnings": [
+          "Item #1 (-TICKET CP): 2 × 60000 = 120000, but total_price is 60000."
+        ],
+        "explanation": "Arithmetic discrepancy detected (Subtotal + Tax vs Total): expected 5455 vs printed 60000 (Δ = -54545.00)."
+      },
+      "raw_text": "```json\n{\n  \"merchant\": {\"value\": \"EDC Cimb Niaga\", \"bbox_2d\": [48, 397, 125, 405]},\n  \"date\": {\"value\": \"901015\", \"bbox_2d\": [48, 397, 125, 405]},\n  \"currency\": \"IDR\",\n  \"items\": [\n    {\n      \"name\": \"-TICKET CP\",\n      \"qty\": 2,\n      \"unit_price\": 60000,\n      \"total_price\": 60000\n    }\n  ],\n  \"subtotal\": {\"value\": \"60.000\"},\n  \"tax\": {\"value\": \"5.455\"},\n  \"discount\": {\"value\": \"-60.000\"},\n  \"total\": {\"value\": \"60.000\"},\n  \"payment_method\": \"Card\",\n  \"language\": \"id\"\n}\n```",
+      "json_valid": true,
+      "error": null,
+      "elapsed_sec": 91.859,
+      "backend": "local",
+      "model_name": "Qwen/Qwen2.5-VL-3B-Instruct",
+      "image_path": "visuals/sample_000_raw.jpg",
+      "grounded_image_path": "visuals/sample_000_grounded.jpg"
+    },
+    {
+      "sample_id": 1,
+      "ground_truth": {
+        "total": "91000",
+        "subtotal": null,
+        "tax": null,
+        "item_count": 3,
+        "menu_names": [
+          "J.STB PROMO",
+          "Y.B.BAT",
+          "Y.BASO PROM"
+        ]
+      },
+      "prediction": {
+        "merchant": {
+          "value": null,
+          "bbox_2d": [
+            237,
+            307,
+            693,
+            349
+          ]
+        },
+        "date": {
+          "value": null,
+          "bbox_2d": [
+            237,
+            366,
+            693,
+            408
+          ]
+        },
+        "currency": "IDR",
+        "items": [
+          {
+            "name": "J.STB PROMO",
+            "qty": 1.0,
+            "unit_price": 17500.0,
+            "total_price": 17500.0,
+            "bbox_2d": null
+          },
+          {
+            "name": "Y.B.BAT",
+            "qty": 1.0,
+            "unit_price": 46000.0,
+            "total_price": 46000.0,
+            "bbox_2d": null
+          },
+          {
+            "name": "Y.BASO PROM",
+            "qty": 1.0,
+            "unit_price": 27500.0,
+            "total_price": 27500.0,
+            "bbox_2d": null
+          }
+        ],
+        "subtotal": {
+          "value": null,
+          "bbox_2d": [
+            127,
+            681,
+            410,
+            721
+          ]
+        },
+        "tax": {
+          "value": null,
+          "bbox_2d": [
+            127,
+            734,
+            410,
+            775
+          ]
+        },
+        "total": {
+          "value": "91000",
+          "bbox_2d": [
+            127,
+            841,
+            410,
+            881
+          ]
+        },
+        "language": "vi",
+        "discount": {
+          "value": null,
+          "bbox_2d": [
+            127,
+            787,
+            410,
+            828
+          ]
+        },
+        "payment_method": "CASH"
+      },
+      "verification": {
+        "status": "MATCH",
+        "items_sum": 91000.0,
+        "extracted_subtotal": null,
+        "extracted_tax": null,
+        "extracted_discount": null,
+        "extracted_total": 91000.0,
+        "expected_total": 91000.0,
+        "delta": 0.0,
+        "relative_error": 0.0,
+        "checks": [
+          {
+            "name": "Items + Tax vs Total",
+            "formula": "Σ items (91000) + tax (0) - discount (0) == total (91000)",
+            "expected": 91000.0,
+            "actual": 91000.0,
+            "delta": 0.0,
+            "passed": true
+          }
+        ],
+        "item_warnings": [],
+        "explanation": "Arithmetic verified across 1 check(s): Σ items (91000) + tax (0) - discount (0) == total (91000) (Δ = +0.00)."
+      },
+      "raw_text": "```json\n{\n  \"merchant\": {\"value\": \"null\", \"bbox_2d\": [187, 242, 546, 275]},\n  \"date\": {\"value\": \"null\", \"bbox_2d\": [187, 288, 546, 321]},\n  \"currency\": \"IDR\",\n  \"items\": [\n    {\n      \"name\": \"J.STB PROMO\",\n      \"qty\": 1,\n      \"unit_price\": 17500,\n      \"total_price\": 17500\n    },\n    {\n      \"name\": \"Y.B.BAT\",\n      \"qty\": 1,\n      \"unit_price\": 46000,\n      \"total_price\": 46000\n    },\n    {\n      \"name\": \"Y.BASO PROM\",\n      \"qty\": 1,\n      \"unit_price\": 27500,\n      \"total_price\": 27500\n    }\n  ],\n  \"subtotal\": {\"value\": \"null\", \"bbox_2d\": [100, 536, 323, 568]},\n  \"tax\": {\"value\": \"null\", \"bbox_2d\": [100, 578, 323, 610]},\n  \"discount\": {\"value\": \"null\", \"bbox_2d\": [100, 620, 323, 652]},\n  \"total\": {\"value\": \"91000\", \"bbox_2d\": [100, 662, 323, 694]},\n  \"payment_method\": \"CASH\",\n  \"language\": \"vi\"\n}\n```",
+      "json_valid": true,
+      "error": null,
+      "elapsed_sec": 70.395,
+      "backend": "local",
+      "model_name": "Qwen/Qwen2.5-VL-3B-Instruct",
+      "image_path": "visuals/sample_001_raw.jpg",
+      "grounded_image_path": "visuals/sample_001_grounded.jpg"
+    },
+    {
+      "sample_id": 2,
+      "ground_truth": {
+        "total": "28,000",
+        "subtotal": "28,000",
+        "tax": null,
+        "item_count": 1,
+        "menu_names": [
+          "JASMINE MT ( L )"
+        ]
+      },
+      "prediction": {
+        "merchant": {
+          "value": null,
+          "bbox_2d": [
+            222,
+            589,
+            261,
+            605
+          ]
+        },
+        "date": {
+          "value": null,
+          "bbox_2d": [
+            222,
+            589,
+            261,
+            605
+          ]
+        },
+        "currency": "IDR",
+        "items": [
+          {
+            "name": "MISMINE MT (L)",
+            "qty": 1.0,
+            "unit_price": 24000.0,
+            "total_price": 24000.0,
+            "bbox_2d": null
+          },
+          {
+            "name": "COCONUT JELLY (L)",
+            "qty": 1.0,
+            "unit_price": 4000.0,
+            "total_price": 4000.0,
+            "bbox_2d": null
+          }
+        ],
+        "subtotal": {
+          "value": "28.000",
+          "bbox_2d": [
+            222,
+            660,
+            261,
+            676
+          ]
+        },
+        "tax": {
+          "value": null,
+          "bbox_2d": [
+            222,
+            660,
+            261,
+            676
+          ]
+        },
+        "total": {
+          "value": "28.000",
+          "bbox_2d": [
+            222,
+            660,
+            261,
+            676
+          ]
+        },
+        "language": "id",
+        "discount": {
+          "value": null,
+          "bbox_2d": [
+            222,
+            660,
+            261,
+            676
+          ]
+        },
+        "payment_method": "Cash"
+      },
+      "verification": {
+        "status": "MATCH",
+        "items_sum": 28000.0,
+        "extracted_subtotal": 28000.0,
+        "extracted_tax": null,
+        "extracted_discount": null,
+        "extracted_total": 28000.0,
+        "expected_total": 28000.0,
+        "delta": 0.0,
+        "relative_error": 0.0,
+        "checks": [
+          {
+            "name": "Items vs Subtotal",
+            "formula": "Σ items (28000) == subtotal (28000)",
+            "expected": 28000.0,
+            "actual": 28000.0,
+            "delta": 0.0,
+            "passed": true
+          },
+          {
+            "name": "Subtotal + Tax vs Total",
+            "formula": "subtotal (28000) + tax (0) - discount (0) == total (28000)",
+            "expected": 28000.0,
+            "actual": 28000.0,
+            "delta": 0.0,
+            "passed": true
+          },
+          {
+            "name": "Items + Tax vs Total",
+            "formula": "Σ items (28000) + tax (0) - discount (0) == total (28000)",
+            "expected": 28000.0,
+            "actual": 28000.0,
+            "delta": 0.0,
+            "passed": true
+          }
+        ],
+        "item_warnings": [],
+        "explanation": "Arithmetic verified across 3 check(s): Σ items (28000) + tax (0) - discount (0) == total (28000) (Δ = +0.00)."
+      },
+      "raw_text": "```json\n{\n  \"merchant\": {\n    \"value\": \"null\",\n    \"bbox_2d\": [187, 496, 220, 510]\n  },\n  \"date\": {\n    \"value\": \"null\",\n    \"bbox_2d\": [187, 496, 220, 510]\n  },\n  \"currency\": \"IDR\",\n  \"items\": [\n    {\n      \"name\": \"MISMINE MT (L)\",\n      \"qty\": 1,\n      \"unit_price\": 24000,\n      \"total_price\": 24000\n    },\n    {\n      \"name\": \"COCONUT JELLY (L)\",\n      \"qty\": 1,\n      \"unit_price\": 4000,\n      \"total_price\": 4000\n    }\n  ],\n  \"subtotal\": {\n    \"value\": \"28.000\",\n    \"bbox_2d\": [187, 556, 220, 570]\n  },\n  \"tax\": {\n    \"value\": \"null\",\n    \"bbox_2d\": [187, 556, 220, 570]\n  },\n  \"discount\": {\n    \"value\": \"null\",\n    \"bbox_2d\": [187, 556, 220, 570]\n  },\n  \"total\": {\n    \"value\": \"28.000\",\n    \"bbox_2d\": [187, 556, 220, 570]\n  },\n  \"payment_method\": \"Cash\",\n  \"language\": \"id\"\n}\n```",
+      "json_valid": true,
+      "error": null,
+      "elapsed_sec": 47.948,
+      "backend": "local",
+      "model_name": "Qwen/Qwen2.5-VL-3B-Instruct",
+      "image_path": "visuals/sample_002_raw.jpg",
+      "grounded_image_path": "visuals/sample_002_grounded.jpg"
+    },
+    {
+      "sample_id": 3,
+      "ground_truth": {
+        "total": "11,000",
+        "subtotal": "11,000",
+        "tax": null,
+        "item_count": 1,
+        "menu_names": [
+          "DONAT GULA"
+        ]
+      },
+      "prediction": {
+        "merchant": {
+          "value": "Dynamic",
+          "bbox_2d": [
+            163,
+            259,
+            617,
+            421
+          ]
+        },
+        "date": {
+          "value": "11/09/2023",
+          "bbox_2d": [
+            145,
+            579,
+            307,
+            623
+          ]
+        },
+        "currency": "IDR",
+        "items": [
+          {
+            "name": "DONAT GULA",
+            "qty": 1.0,
+            "unit_price": 11000.0,
+            "total_price": 11000.0,
+            "bbox_2d": null
+          }
+        ],
+        "subtotal": {
+          "value": "11,000",
+          "bbox_2d": [
+            332,
+            643,
+            676,
+            774
+          ]
+        },
+        "tax": {
+          "value": null,
+          "bbox_2d": [
+            580,
+            757,
+            685,
+            881
+          ]
+        },
+        "total": {
+          "value": "11,000",
+          "bbox_2d": [
+            582,
+            984,
+            688,
+            1103
+          ]
+        },
+        "language": "id",
+        "discount": {
+          "value": null,
+          "bbox_2d": [
+            582,
+            873,
+            688,
+            995
+          ]
+        },
+        "payment_method": "CASH"
+      },
+      "verification": {
+        "status": "MATCH",
+        "items_sum": 11000.0,
+        "extracted_subtotal": 11000.0,
+        "extracted_tax": null,
+        "extracted_discount": null,
+        "extracted_total": 11000.0,
+        "expected_total": 11000.0,
+        "delta": 0.0,
+        "relative_error": 0.0,
+        "checks": [
+          {
+            "name": "Items vs Subtotal",
+            "formula": "Σ items (11000) == subtotal (11000)",
+            "expected": 11000.0,
+            "actual": 11000.0,
+            "delta": 0.0,
+            "passed": true
+          },
+          {
+            "name": "Subtotal + Tax vs Total",
+            "formula": "subtotal (11000) + tax (0) - discount (0) == total (11000)",
+            "expected": 11000.0,
+            "actual": 11000.0,
+            "delta": 0.0,
+            "passed": true
+          },
+          {
+            "name": "Items + Tax vs Total",
+            "formula": "Σ items (11000) + tax (0) - discount (0) == total (11000)",
+            "expected": 11000.0,
+            "actual": 11000.0,
+            "delta": 0.0,
+            "passed": true
+          }
+        ],
+        "item_warnings": [],
+        "explanation": "Arithmetic verified across 3 check(s): Σ items (11000) + tax (0) - discount (0) == total (11000) (Δ = +0.00)."
+      },
+      "raw_text": "```json\n{\n  \"merchant\": {\n    \"value\": \"Dynamic\",\n    \"bbox_2d\": [137, 218, 520, 355]\n  },\n  \"date\": {\n    \"value\": \"11/09/2023\",\n    \"bbox_2d\": [122, 488, 259, 525]\n  },\n  \"currency\": \"IDR\",\n  \"items\": [\n    {\n      \"name\": \"DONAT GULA\",\n      \"qty\": 1,\n      \"unit_price\": 11000,\n      \"total_price\": 11000\n    }\n  ],\n  \"subtotal\": {\n    \"value\": \"11,000\",\n    \"bbox_2d\": [280, 542, 570, 652]\n  },\n  \"tax\": {\n    \"value\": null,\n    \"bbox_2d\": [489, 638, 577, 742]\n  },\n  \"discount\": {\n    \"value\": null,\n    \"bbox_2d\": [490, 736, 580, 838]\n  },\n  \"total\": {\n    \"value\": \"11,000\",\n    \"bbox_2d\": [490, 829, 580, 929]\n  },\n  \"payment_method\": \"CASH\",\n  \"language\": \"id\"\n}\n```",
+      "json_valid": true,
+      "error": null,
+      "elapsed_sec": 44.24,
+      "backend": "local",
+      "model_name": "Qwen/Qwen2.5-VL-3B-Instruct",
+      "image_path": "visuals/sample_003_raw.jpg",
+      "grounded_image_path": "visuals/sample_003_grounded.jpg"
+    },
+    {
+      "sample_id": 4,
+      "ground_truth": {
+        "total": "174,600",
+        "subtotal": "194,000",
+        "tax": null,
+        "item_count": 3,
+        "menu_names": [
+          "ICE BLACKCOFFE",
+          "AVOCADO COFFEE",
+          "CHIKEN KATSU FF"
+        ]
+      },
+      "prediction": {
+        "merchant": {
+          "value": null,
+          "bbox_2d": [
+            0,
+            139,
+            81,
+            320
+          ]
+        },
+        "date": {
+          "value": null,
+          "bbox_2d": [
+            0,
+            139,
+            81,
+            320
+          ]
+        },
+        "currency": "IDR",
+        "items": [
+          {
+            "name": "ICE BLACKCOFFEE",
+            "qty": 2.0,
+            "unit_price": 82000.0,
+            "total_price": 164000.0,
+            "bbox_2d": null
+          },
+          {
+            "name": "AVOCADO COFFEE",
+            "qty": 1.0,
+            "unit_price": 61000.0,
+            "total_price": 61000.0,
+            "bbox_2d": null
+          },
+          {
+            "name": "CHIKEN KATSU FF",
+            "qty": 1.0,
+            "unit_price": 51000.0,
+            "total_price": 51000.0,
+            "bbox_2d": null
+          }
+        ],
+        "subtotal": {
+          "value": "194,000",
+          "bbox_2d": [
+            252,
+            755,
+            395,
+            795
+          ]
+        },
+        "tax": {
+          "value": "19,400",
+          "bbox_2d": [
+            625,
+            807,
+            736,
+            847
+          ]
+        },
+        "total": {
+          "value": "174,600",
+          "bbox_2d": [
+            625,
+            855,
+            736,
+            895
+          ]
+        },
+        "language": "vi",
+        "discount": {
+          "value": "19,400",
+          "bbox_2d": [
+            252,
+            795,
+            375,
+            836
+          ]
+        },
+        "payment_method": "Cash"
+      },
+      "verification": {
+        "status": "MISMATCH",
+        "items_sum": 276000.0,
+        "extracted_subtotal": 194000.0,
+        "extracted_tax": 19400.0,
+        "extracted_discount": 19400.0,
+        "extracted_total": 174600.0,
+        "expected_total": 276000.0,
+        "delta": 101400.0,
+        "relative_error": 0.580756,
+        "checks": [
+          {
+            "name": "Items vs Subtotal",
+            "formula": "Σ items (276000) == subtotal (194000)",
+            "expected": 276000.0,
+            "actual": 194000.0,
+            "delta": 82000.0,
+            "passed": false
+          },
+          {
+            "name": "Subtotal + Tax vs Total",
+            "formula": "subtotal (194000) - discount (19400) [tax-inclusive] == total (174600)",
+            "expected": 174600.0,
+            "actual": 174600.0,
+            "delta": 0.0,
+            "passed": true
+          },
+          {
+            "name": "Items + Tax vs Total",
+            "formula": "Σ items (276000) + tax (19400) - discount (19400) == total (174600)",
+            "expected": 276000.0,
+            "actual": 174600.0,
+            "delta": 101400.0,
+            "passed": false
+          }
+        ],
+        "item_warnings": [],
+        "explanation": "Arithmetic discrepancy detected (Items vs Subtotal): expected 276000 vs printed 194000 (Δ = +82000.00)."
+      },
+      "raw_text": "```json\n{\n  \"merchant\": {\n    \"value\": \"null\",\n    \"bbox_2d\": [0, 117, 68, 270]\n  },\n  \"date\": {\n    \"value\": \"null\",\n    \"bbox_2d\": [0, 117, 68, 270]\n  },\n  \"currency\": \"IDR\",\n  \"items\": [\n    {\n      \"name\": \"ICE BLACKCOFFEE\",\n      \"qty\": 2,\n      \"unit_price\": 82000,\n      \"total_price\": 164000\n    },\n    {\n      \"name\": \"AVOCADO COFFEE\",\n      \"qty\": 1,\n      \"unit_price\": 61000,\n      \"total_price\": 61000\n    },\n    {\n      \"name\": \"CHIKEN KATSU FF\",\n      \"qty\": 1,\n      \"unit_price\": 51000,\n      \"total_price\": 51000\n    }\n  ],\n  \"subtotal\": {\n    \"value\": \"194,000\",\n    \"bbox_2d\": [212, 636, 333, 670]\n  },\n  \"tax\": {\n    \"value\": \"19,400\",\n    \"bbox_2d\": [527, 680, 620, 714]\n  },\n  \"discount\": {\n    \"value\": \"19,400\",\n    \"bbox_2d\": [212, 670, 316, 704]\n  },\n  \"total\": {\n    \"value\": \"174,600\",\n    \"bbox_2d\": [527, 720, 620, 754]\n  },\n  \"payment_method\": \"Cash\",\n  \"language\": \"vi\"\n}\n```",
+      "json_valid": true,
+      "error": null,
+      "elapsed_sec": 66.431,
+      "backend": "local",
+      "model_name": "Qwen/Qwen2.5-VL-3B-Instruct",
+      "image_path": "visuals/sample_004_raw.jpg",
+      "grounded_image_path": "visuals/sample_004_grounded.jpg"
+    },
+    {
+      "sample_id": 5,
+      "ground_truth": {
+        "total": "31.000",
+        "subtotal": "28.182",
+        "tax": "2.818",
+        "item_count": 1,
+        "menu_names": [
+          "TRAD KY TOAST CARTE"
+        ]
+      },
+      "prediction": {
+        "merchant": {
+          "value": "TRAD KY TOAST CARTE",
+          "bbox_2d": [
+            710,
+            1860,
+            1327,
+            1926
+          ]
+        },
+        "date": {
+          "value": null,
+          "bbox_2d": null
+        },
+        "currency": "VND",
+        "items": [
+          {
+            "name": "ITEMS 1.00",
+            "qty": 1.0,
+            "unit_price": 28.182,
+            "total_price": 28.182,
+            "bbox_2d": null
+          }
+        ],
+        "subtotal": {
+          "value": "28.182",
+          "bbox_2d": null
+        },
+        "tax": {
+          "value": "2.818",
+          "bbox_2d": null
+        },
+        "total": {
+          "value": "31.000",
+          "bbox_2d": null
+        },
+        "language": "vi",
+        "discount": {
+          "value": null,
+          "bbox_2d": null
+        },
+        "payment_method": "CASH"
+      },
+      "verification": {
+        "status": "MISMATCH",
+        "items_sum": 28.182,
+        "extracted_subtotal": 28182.0,
+        "extracted_tax": 2818.0,
+        "extracted_discount": null,
+        "extracted_total": 31000.0,
+        "expected_total": 2846.182,
+        "delta": -28153.818,
+        "relative_error": 0.908188,
+        "checks": [
+          {
+            "name": "Items vs Subtotal",
+            "formula": "Σ items (28.182) == subtotal (28182)",
+            "expected": 28.182,
+            "actual": 28182.0,
+            "delta": -28153.818,
+            "passed": false
+          },
+          {
+            "name": "Subtotal + Tax vs Total",
+            "formula": "subtotal (28182) + tax (2818) - discount (0) == total (31000)",
+            "expected": 31000.0,
+            "actual": 31000.0,
+            "delta": 0.0,
+            "passed": true
+          },
+          {
+            "name": "Items + Tax vs Total",
+            "formula": "Σ items (28.182) + tax (2818) - discount (0) == total (31000)",
+            "expected": 2846.182,
+            "actual": 31000.0,
+            "delta": -28153.818,
+            "passed": false
+          }
+        ],
+        "item_warnings": [],
+        "explanation": "Arithmetic discrepancy detected (Items vs Subtotal): expected 28.182 vs printed 28182 (Δ = -28153.82)."
+      },
+      "raw_text": "```json\n{\n  \"merchant\": {\"value\": \"TRAD KY TOAST CARTE\", \"bbox_2d\": [207, 534, 387, 553]},\n  \"date\": {\"value\": null, \"bbox_2d\": null},\n  \"currency\": \"VND\",\n  \"items\": [\n    {\n      \"name\": \"ITEMS 1.00\",\n      \"qty\": 1,\n      \"unit_price\": 28.182,\n      \"total_price\": 28.182\n    }\n  ],\n  \"subtotal\": {\"value\": \"28.182\"},\n  \"tax\": {\"value\": \"2.818\"},\n  \"discount\": {\"value\": null},\n  \"total\": {\"value\": \"31.000\"},\n  \"payment_method\": \"CASH\",\n  \"language\": \"vi\"\n}\n```",
+      "json_valid": true,
+      "error": null,
+      "elapsed_sec": 53.988,
+      "backend": "local",
+      "model_name": "Qwen/Qwen2.5-VL-3B-Instruct",
+      "image_path": "visuals/sample_005_raw.jpg",
+      "grounded_image_path": "visuals/sample_005_grounded.jpg"
+    },
+    {
+      "sample_id": 6,
+      "ground_truth": {
+        "total": "46,000",
+        "subtotal": null,
+        "tax": null,
+        "item_count": 3,
+        "menu_names": [
+          "EGG TART",
+          "CHOCO CUS ARD PASTRY",
+          "REDBEAN BREAD"
+        ]
+      },
+      "prediction": {
+        "merchant": {
+          "value": null,
+          "bbox_2d": [
+            188,
+            127,
+            662,
+            193
+          ]
+        },
+        "date": {
+          "value": null,
+          "bbox_2d": [
+            188,
+            267,
+            662,
+            320
+          ]
+        },
+        "currency": "VND",
+        "items": [
+          {
+            "name": "EGG TART",
+            "qty": 1.0,
+            "unit_price": 13000.0,
+            "total_price": 13000.0,
+            "bbox_2d": null
+          },
+          {
+            "name": "CHOCO CUSTARD PASTRY",
+            "qty": 2.0,
+            "unit_price": 24000.0,
+            "total_price": 48000.0,
+            "bbox_2d": null
+          },
+          {
+            "name": "REDBEAN BREAD",
+            "qty": 1.0,
+            "unit_price": 9000.0,
+            "total_price": 9000.0,
+            "bbox_2d": null
+          }
+        ],
+        "subtotal": {
+          "value": null,
+          "bbox_2d": [
+            199,
+            593,
+            348,
+            653
+          ]
+        },
+        "tax": {
+          "value": null,
+          "bbox_2d": [
+            646,
+            593,
+            750,
+            652
+          ]
+        },
+        "total": {
+          "value": "46,000",
+          "bbox_2d": [
+            551,
+            724,
+            745,
+            789
+          ]
+        },
+        "language": "vi",
+        "discount": {
+          "value": null,
+          "bbox_2d": [
+            646,
+            653,
+            750,
+            700
+          ]
+        },
+        "payment_method": "Card"
+      },
+      "verification": {
+        "status": "MISMATCH",
+        "items_sum": 70000.0,
+        "extracted_subtotal": null,
+        "extracted_tax": null,
+        "extracted_discount": null,
+        "extracted_total": 46000.0,
+        "expected_total": 70000.0,
+        "delta": 24000.0,
+        "relative_error": 0.521739,
+        "checks": [
+          {
+            "name": "Items + Tax vs Total",
+            "formula": "Σ items (70000) + tax (0) - discount (0) == total (46000)",
+            "expected": 70000.0,
+            "actual": 46000.0,
+            "delta": 24000.0,
+            "passed": false
+          }
+        ],
+        "item_warnings": [],
+        "explanation": "Arithmetic discrepancy detected (Items + Tax vs Total): expected 70000 vs printed 46000 (Δ = +24000.00)."
+      },
+      "raw_text": "```json\n{\n  \"merchant\": {\"value\": \"null\", \"bbox_2d\": [158, 107, 558, 163]},\n  \"date\": {\"value\": \"null\", \"bbox_2d\": [158, 225, 558, 270]},\n  \"currency\": \"VND\",\n  \"items\": [\n    {\n      \"name\": \"EGG TART\",\n      \"qty\": 1,\n      \"unit_price\": 13000,\n      \"total_price\": 13000\n    },\n    {\n      \"name\": \"CHOCO CUSTARD PASTRY\",\n      \"qty\": 2,\n      \"unit_price\": 24000,\n      \"total_price\": 48000\n    },\n    {\n      \"name\": \"REDBEAN BREAD\",\n      \"qty\": 1,\n      \"unit_price\": 9000,\n      \"total_price\": 9000\n    }\n  ],\n  \"subtotal\": {\"value\": \"null\", \"bbox_2d\": [168, 500, 293, 550]},\n  \"tax\": {\"value\": \"null\", \"bbox_2d\": [544, 500, 632, 549]},\n  \"discount\": {\"value\": \"null\", \"bbox_2d\": [544, 550, 632, 590]},\n  \"total\": {\"value\": \"46,000\", \"bbox_2d\": [464, 610, 628, 665]},\n  \"payment_method\": \"Card\",\n  \"language\": \"vi\"\n}\n```",
+      "json_valid": true,
+      "error": null,
+      "elapsed_sec": 92.673,
+      "backend": "local",
+      "model_name": "Qwen/Qwen2.5-VL-3B-Instruct",
+      "image_path": "visuals/sample_006_raw.jpg",
+      "grounded_image_path": "visuals/sample_006_grounded.jpg"
+    },
+    {
+      "sample_id": 7,
+      "ground_truth": {
+        "total": "111,000",
+        "subtotal": "100,909",
+        "tax": "10,091",
+        "item_count": 1,
+        "menu_names": [
+          "Kupon 15"
+        ]
+      },
+      "prediction": {
+        "merchant": {
+          "value": null,
+          "bbox_2d": [
+            85,
+            526,
+            153,
+            547
+          ]
+        },
+        "date": {
+          "value": null,
+          "bbox_2d": [
+            85,
+            557,
+            153,
+            579
+          ]
+        },
+        "currency": "IDR",
+        "items": [
+          {
+            "name": "ADD CHICKEN BOX",
+            "qty": 1.0,
+            "unit_price": 100000.0,
+            "total_price": 909.0,
+            "bbox_2d": null
+          }
+        ],
+        "subtotal": {
+          "value": null,
+          "bbox_2d": [
+            85,
+            615,
+            146,
+            637
+          ]
+        },
+        "tax": {
+          "value": "10%",
+          "bbox_2d": [
+            85,
+            637,
+            157,
+            659
+          ]
+        },
+        "total": {
+          "value": "111,000",
+          "bbox_2d": [
+            85,
+            725,
+            114,
+            747
+          ]
+        },
+        "language": "vi",
+        "discount": {
+          "value": "Kupon 15",
+          "bbox_2d": [
+            85,
+            526,
+            153,
+            547
+          ]
+        },
+        "payment_method": "Cash"
+      },
+      "verification": {
+        "status": "MISMATCH",
+        "items_sum": 909.0,
+        "extracted_subtotal": null,
+        "extracted_tax": 10.0,
+        "extracted_discount": 15.0,
+        "extracted_total": 111000.0,
+        "expected_total": 904.0,
+        "delta": -110096.0,
+        "relative_error": 0.991856,
+        "checks": [
+          {
+            "name": "Items + Tax vs Total",
+            "formula": "Σ items (909) + tax (10) - discount (15) == total (111000)",
+            "expected": 904.0,
+            "actual": 111000.0,
+            "delta": -110096.0,
+            "passed": false
+          }
+        ],
+        "item_warnings": [
+          "Item #1 (ADD CHICKEN BOX): 1 × 100000 = 100000, but total_price is 909."
+        ],
+        "explanation": "Arithmetic discrepancy detected (Items + Tax vs Total): expected 904 vs printed 111000 (Δ = -110096.00)."
+      },
+      "raw_text": "```json\n{\n  \"merchant\": {\"value\": null, \"bbox_2d\": [87, 528, 156, 550]},\n  \"date\": {\"value\": null, \"bbox_2d\": [87, 560, 156, 582]},\n  \"currency\": \"IDR\",\n  \"items\": [\n    {\n      \"name\": \"ADD CHICKEN BOX\",\n      \"qty\": 1,\n      \"unit_price\": 100000,\n      \"total_price\": 909\n    }\n  ],\n  \"subtotal\": {\"value\": null, \"bbox_2d\": [87, 618, 149, 640]},\n  \"tax\": {\"value\": \"10%\", \"bbox_2d\": [87, 640, 160, 662]},\n  \"discount\": {\"value\": \"Kupon 15\", \"bbox_2d\": [87, 528, 156, 550]},\n  \"total\": {\"value\": \"111,000\", \"bbox_2d\": [87, 728, 116, 750]},\n  \"payment_method\": \"Cash\",\n  \"language\": \"vi\"\n}\n```",
+      "json_valid": true,
+      "error": null,
+      "elapsed_sec": 38.106,
+      "backend": "local",
+      "model_name": "Qwen/Qwen2.5-VL-3B-Instruct",
+      "image_path": "visuals/sample_007_raw.jpg",
+      "grounded_image_path": "visuals/sample_007_grounded.jpg"
+    },
+    {
+      "sample_id": 8,
+      "ground_truth": {
+        "total": "50,000",
+        "subtotal": "45,455",
+        "tax": "4,545",
+        "item_count": 1,
+        "menu_names": [
+          "[REG] BLACK SAKURA"
+        ]
+      },
+      "prediction": {
+        "merchant": {
+          "value": null,
+          "bbox_2d": [
+            20,
+            33,
+            807,
+            1257
+          ]
+        },
+        "date": {
+          "value": null,
+          "bbox_2d": [
+            20,
+            33,
+            807,
+            1257
+          ]
+        },
+        "currency": "VND",
+        "items": [
+          {
+            "name": "[REG] BLACK SAKURA",
+            "qty": 1.0,
+            "unit_price": 45455.0,
+            "total_price": 45455.0,
+            "bbox_2d": null
+          },
+          {
+            "name": "COOKIE DOH SAUCES",
+            "qty": 1.0,
+            "unit_price": 0.0,
+            "total_price": 0.0,
+            "bbox_2d": null
+          },
+          {
+            "name": "NATA DE COCO",
+            "qty": 1.0,
+            "unit_price": 0.0,
+            "total_price": 0.0,
+            "bbox_2d": null
+          }
+        ],
+        "subtotal": {
+          "value": "45,455",
+          "bbox_2d": [
+            20,
+            636,
+            807,
+            667
+          ]
+        },
+        "tax": {
+          "value": "4,545",
+          "bbox_2d": [
+            20,
+            814,
+            807,
+            845
+          ]
+        },
+        "total": {
+          "value": "50,000",
+          "bbox_2d": [
+            20,
+            914,
+            807,
+            949
+          ]
+        },
+        "language": "vi",
+        "discount": {
+          "value": "0",
+          "bbox_2d": [
+            20,
+            864,
+            807,
+            895
+          ]
+        },
+        "payment_method": "Card Payment"
+      },
+      "verification": {
+        "status": "MATCH",
+        "items_sum": 45455.0,
+        "extracted_subtotal": 45455.0,
+        "extracted_tax": 4545.0,
+        "extracted_discount": 0.0,
+        "extracted_total": 50000.0,
+        "expected_total": 50000.0,
+        "delta": 0.0,
+        "relative_error": 0.0,
+        "checks": [
+          {
+            "name": "Items vs Subtotal",
+            "formula": "Σ items (45455) == subtotal (45455)",
+            "expected": 45455.0,
+            "actual": 45455.0,
+            "delta": 0.0,
+            "passed": true
+          },
+          {
+            "name": "Subtotal + Tax vs Total",
+            "formula": "subtotal (45455) + tax (4545) - discount (0) == total (50000)",
+            "expected": 50000.0,
+            "actual": 50000.0,
+            "delta": 0.0,
+            "passed": true
+          },
+          {
+            "name": "Items + Tax vs Total",
+            "formula": "Σ items (45455) + tax (4545) - discount (0) == total (50000)",
+            "expected": 50000.0,
+            "actual": 50000.0,
+            "delta": 0.0,
+            "passed": true
+          }
+        ],
+        "item_warnings": [],
+        "explanation": "Arithmetic verified across 3 check(s): Σ items (45455) + tax (4545) - discount (0) == total (50000) (Δ = +0.00)."
+      },
+      "raw_text": "```json\n{\n  \"merchant\": {\"value\": null, \"bbox_2d\": [17, 28, 680, 1059]},\n  \"date\": {\"value\": null, \"bbox_2d\": [17, 28, 680, 1059]},\n  \"currency\": \"VND\",\n  \"items\": [\n    {\n      \"name\": \"[REG] BLACK SAKURA\",\n      \"qty\": 1,\n      \"unit_price\": 45455,\n      \"total_price\": 45455\n    },\n    {\n      \"name\": \"COOKIE DOH SAUCES\",\n      \"qty\": 1,\n      \"unit_price\": 0,\n      \"total_price\": 0\n    },\n    {\n      \"name\": \"NATA DE COCO\",\n      \"qty\": 1,\n      \"unit_price\": 0,\n      \"total_price\": 0\n    }\n  ],\n  \"subtotal\": {\"value\": \"45,455\", \"bbox_2d\": [17, 536, 680, 562]},\n  \"tax\": {\"value\": \"4,545\", \"bbox_2d\": [17, 686, 680, 712]},\n  \"discount\": {\"value\": \"0\", \"bbox_2d\": [17, 728, 680, 754]},\n  \"total\": {\"value\": \"50,000\", \"bbox_2d\": [17, 770, 680, 800]},\n  \"payment_method\": \"Card Payment\",\n  \"language\": \"vi\"\n}\n```",
+      "json_valid": true,
+      "error": null,
+      "elapsed_sec": 92.225,
+      "backend": "local",
+      "model_name": "Qwen/Qwen2.5-VL-3B-Instruct",
+      "image_path": null,
+      "grounded_image_path": null
+    },
+    {
+      "sample_id": 9,
+      "ground_truth": {
+        "total": null,
+        "subtotal": "36000",
+        "tax": null,
+        "item_count": 1,
+        "menu_names": [
+          "Bumbu Kaldu Ayam 1"
+        ]
+      },
+      "prediction": {
+        "merchant": {
+          "value": null,
+          "bbox_2d": [
+            76,
+            277,
+            204,
+            287
+          ]
+        },
+        "date": {
+          "value": null,
+          "bbox_2d": [
+            76,
+            297,
+            204,
+            307
+          ]
+        },
+        "currency": "IDR",
+        "items": [
+          {
+            "name": "Bumbu Kaldu Ayam 1",
+            "qty": 1.0,
+            "unit_price": 36000.0,
+            "total_price": 36000.0,
+            "bbox_2d": null
+          }
+        ],
+        "subtotal": {
+          "value": "36000",
+          "bbox_2d": [
+            76,
+            412,
+            204,
+            422
+          ]
+        },
+        "tax": {
+          "value": null,
+          "bbox_2d": [
+            76,
+            432,
+            204,
+            442
+          ]
+        },
+        "total": {
+          "value": "36000",
+          "bbox_2d": [
+            76,
+            472,
+            204,
+            482
+          ]
+        },
+        "language": "id",
+        "discount": {
+          "value": "0 %",
+          "bbox_2d": [
+            76,
+            452,
+            204,
+            462
+          ]
+        },
+        "payment_method": "Tunai"
+      },
+      "verification": {
+        "status": "MATCH",
+        "items_sum": 36000.0,
+        "extracted_subtotal": 36000.0,
+        "extracted_tax": null,
+        "extracted_discount": 0.0,
+        "extracted_total": 36000.0,
+        "expected_total": 36000.0,
+        "delta": 0.0,
+        "relative_error": 0.0,
+        "checks": [
+          {
+            "name": "Items vs Subtotal",
+            "formula": "Σ items (36000) == subtotal (36000)",
+            "expected": 36000.0,
+            "actual": 36000.0,
+            "delta": 0.0,
+            "passed": true
+          },
+          {
+            "name": "Subtotal + Tax vs Total",
+            "formula": "subtotal (36000) + tax (0) - discount (0) == total (36000)",
+            "expected": 36000.0,
+            "actual": 36000.0,
+            "delta": 0.0,
+            "passed": true
+          },
+          {
+            "name": "Items + Tax vs Total",
+            "formula": "Σ items (36000) + tax (0) - discount (0) == total (36000)",
+            "expected": 36000.0,
+            "actual": 36000.0,
+            "delta": 0.0,
+            "passed": true
+          }
+        ],
+        "item_warnings": [],
+        "explanation": "Arithmetic verified across 3 check(s): Σ items (36000) + tax (0) - discount (0) == total (36000) (Δ = +0.00)."
+      },
+      "raw_text": "```json\n{\n  \"merchant\": {\"value\": null, \"bbox_2d\": [78, 278, 208, 288]},\n  \"date\": {\"value\": null, \"bbox_2d\": [78, 298, 208, 308]},\n  \"currency\": \"IDR\",\n  \"items\": [\n    {\n      \"name\": \"Bumbu Kaldu Ayam 1\",\n      \"qty\": 1,\n      \"unit_price\": 36000,\n      \"total_price\": 36000\n    }\n  ],\n  \"subtotal\": {\"value\": \"36000\", \"bbox_2d\": [78, 414, 208, 424]},\n  \"tax\": {\"value\": null, \"bbox_2d\": [78, 434, 208, 444]},\n  \"discount\": {\"value\": \"0 %\", \"bbox_2d\": [78, 454, 208, 464]},\n  \"total\": {\"value\": \"36000\", \"bbox_2d\": [78, 474, 208, 484]},\n  \"payment_method\": \"Tunai\",\n  \"language\": \"id\"\n}\n```",
+      "json_valid": true,
+      "error": null,
+      "elapsed_sec": 31.142,
+      "backend": "local",
+      "model_name": "Qwen/Qwen2.5-VL-3B-Instruct",
+      "image_path": null,
+      "grounded_image_path": null
+    }
+  ]
+}

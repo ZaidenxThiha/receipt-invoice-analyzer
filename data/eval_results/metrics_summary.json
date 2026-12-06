@@ -1,0 +1,57 @@
+{
+  "num_samples": 10,
+  "json_validity_pct": 100.0,
+  "item_count_exact_match_pct": 80.0,
+  "item_count_mae": 0.3,
+  "micro_precision_pct": 86.36,
+  "micro_recall_pct": 90.48,
+  "micro_f1_pct": 88.37,
+  "macro_f1_pct": 84.91,
+  "arithmetic_match_rate_pct": 50.0,
+  "avg_latency_sec": 62.901,
+  "median_latency_sec": 60.209,
+  "p95_latency_sec": 92.471,
+  "min_latency_sec": 31.142,
+  "max_latency_sec": 92.673,
+  "fields": {
+    "total": {
+      "field": "total",
+      "gt_support": 9,
+      "tp": 9,
+      "fp": 1,
+      "fn": 0,
+      "tn": 0,
+      "exact_match_pct": 100.0,
+      "overall_accuracy_pct": 90.0,
+      "precision_pct": 90.0,
+      "recall_pct": 100.0,
+      "f1_pct": 94.74
+    },
+    "subtotal": {
+      "field": "subtotal",
+      "gt_support": 8,
+      "tp": 7,
+      "fp": 0,
+      "fn": 1,
+      "tn": 2,
+      "exact_match_pct": 87.5,
+      "overall_accuracy_pct": 90.0,
+      "precision_pct": 100.0,
+      "recall_pct": 87.5,
+      "f1_pct": 93.33
+    },
+    "tax": {
+      "field": "tax",
+      "gt_support": 4,
+      "tp": 3,
+      "fp": 2,
+      "fn": 1,
+      "tn": 5,
+      "exact_match_pct": 75.0,
+      "overall_accuracy_pct": 80.0,
+      "precision_pct": 60.0,
+      "recall_pct": 75.0,
+      "f1_pct": 66.67
+    }
+  }
+}
