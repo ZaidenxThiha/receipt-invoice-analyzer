@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 import httpx
 from PIL import Image
 
-from src.bill_split import SPLIT_HELP, SplitError, parse_command, split_receipts
+from src.bill_split import SPLIT_HELP, SplitError, interpret_split, parse_command, split_receipts
 from src.schema import ReceiptExtraction
 from src.verifier import parse_amount, verify_receipt
 from src.vlm_engine import VLMEngine
@@ -155,18 +155,30 @@ class ZaloReceiptBatch:
         self.photos: dict[str, str] | None = None
         self.receipts: list[ReceiptExtraction | None] | None = None
 
-    def finish(self, command: str) -> None:
+    def finish(self, command: str, natural_request: str | None = None) -> None:
         if self.receipts is None:
             if not self.photos:
                 send_reply(self.token, self.chat_id, "Gõ /batch rồi gửi tối đa 10 ảnh hóa đơn.")
                 return
             self.receipts = [extract_photo(url, self.engine) for url in self.photos.values()]
         self.photos = None
-        reply = batch_summary(self.receipts) if command == "/done" else split_receipts(self.receipts, command)
+        if natural_request is not None:
+            command, names = interpret_split(self.engine, self.receipts, natural_request)
+            _, _, rules, _ = parse_command(command)
+            details = []
+            if names:
+                details.append(", ".join(f"{i}. {name}" for i, name in enumerate(names, 1)))
+            for item, people in rules:
+                details.append(f"{item}: " + ", ".join(str(person + 1) for person in people))
+            reply = "\n".join([*details, split_receipts(self.receipts, command)])
+        else:
+            reply = batch_summary(self.receipts) if command == "/done" else split_receipts(self.receipts, command)
         while len(reply) > 1900:
             boundary = reply.rfind("\n", 0, 1900)
+            if boundary <= 0:
+                boundary = 1900
             send_reply(self.token, self.chat_id, reply[:boundary])
-            reply = reply[boundary + 1:]
+            reply = reply[boundary:].lstrip("\n")
         send_reply(self.token, self.chat_id, reply)
 
     def handle(self, event: dict) -> None:
@@ -175,13 +187,14 @@ class ZaloReceiptBatch:
             return
 
         event_name = event.get("event_name")
-        command = (message.get("text") or "").strip().lower()
+        text = (message.get("text") or "").strip()
+        command = text.lower()
         if event_name == "message.text.received":
-            if command == "/batch":
+            if command in {"/batch", "start a batch", "start a new batch", "bắt đầu lô mới"}:
                 if self.photos is None:
                     self.photos = {}
                     self.receipts = None
-                    reply = "Gửi tối đa 10 ảnh. Gõ /split để xem cách chia, /done để xem tổng, hoặc /cancel để hủy."
+                    reply = "Gửi tối đa 10 ảnh, rồi nhắn cách bạn muốn chia tiền. Ví dụ: Chia cho 3 người, người thứ 3 không uống cà phê."
                 else:
                     reply = "Đang có một lô ảnh. Gõ /split để xem cách chia hoặc /cancel để hủy."
             elif command == "/cancel":
@@ -190,11 +203,17 @@ class ZaloReceiptBatch:
                 reply = "Đã hủy lô ảnh."
             elif command in {"/split", "/help"}:
                 reply = SPLIT_HELP
-            elif command == "/done" or command.startswith(("/split ", "split ")):
+            elif command == "/done" or command.startswith("/split "):
                 try:
                     if command != "/done":
                         parse_command(command)
                     self.finish(command)
+                    return
+                except SplitError as exc:
+                    reply = str(exc)
+            elif text and not command.startswith("/") and (self.photos or self.receipts is not None):
+                try:
+                    self.finish(command, natural_request=text)
                     return
                 except SplitError as exc:
                     reply = str(exc)
@@ -209,4 +228,4 @@ class ZaloReceiptBatch:
                 url = message.get("photo_url") or ""
                 self.photos.setdefault(message.get("message_id") or url, url)
                 if len(self.photos) == MAX_BATCH_PHOTOS:
-                    send_reply(self.token, self.chat_id, "Đã nhận 10 ảnh. Gõ /split để xem cách chia hoặc /done để xem tổng.")
+                    send_reply(self.token, self.chat_id, "Đã nhận 10 ảnh. Hãy nhắn cách bạn muốn chia tiền hoặc gõ /done để xem tổng.")

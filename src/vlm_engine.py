@@ -154,7 +154,7 @@ class BaseVLMBackend(ABC):
     @abstractmethod
     def generate(
         self,
-        image: Image.Image,
+        image: Image.Image | None,
         system_prompt: str,
         user_prompt: str,
         history: list[dict[str, str]] | None = None,
@@ -250,7 +250,7 @@ class LocalHFBackend(BaseVLMBackend):
 
     def generate(
         self,
-        image: Image.Image,
+        image: Image.Image | None,
         system_prompt: str,
         user_prompt: str,
         history: list[dict[str, str]] | None = None,
@@ -261,45 +261,27 @@ class LocalHFBackend(BaseVLMBackend):
 
         self.load()
 
-        rgb_image = image.convert("RGB")
-        resized_w, resized_h = self._compute_resized_dimensions(rgb_image)
-
-        messages: list[dict[str, Any]] = [
-            {"role": "system", "content": system_prompt},
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "image",
-                        "image": rgb_image,
-                        "min_pixels": self.min_pixels,
-                        "max_pixels": self.max_pixels,
-                    },
-                    {"type": "text", "text": user_prompt},
-                ],
-            },
-        ]
-
-        if history:
-            # Insert prior chat turns before the latest question while keeping image in first user turn
-            messages = [
-                {"role": "system", "content": system_prompt},
-                {
-                    "role": "user",
-                    "content": [
-                        {
-                            "type": "image",
-                            "image": rgb_image,
-                            "min_pixels": self.min_pixels,
-                            "max_pixels": self.max_pixels,
-                        },
-                        {"type": "text", "text": history[0]["content"]},
-                    ],
-                },
-            ]
-            for turn in history[1:]:
-                messages.append({"role": turn["role"], "content": turn["content"]})
+        messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
+        if image is None:
             messages.append({"role": "user", "content": user_prompt})
+        else:
+            rgb_image = image.convert("RGB")
+            resized_w, resized_h = self._compute_resized_dimensions(rgb_image)
+            image_content = {
+                "type": "image",
+                "image": rgb_image,
+                "min_pixels": self.min_pixels,
+                "max_pixels": self.max_pixels,
+            }
+            first_prompt = history[0]["content"] if history else user_prompt
+            messages.append({
+                "role": "user",
+                "content": [image_content, {"type": "text", "text": first_prompt}],
+            })
+            if history:
+                for turn in history[1:]:
+                    messages.append({"role": turn["role"], "content": turn["content"]})
+                messages.append({"role": "user", "content": user_prompt})
 
         text_prompt = self._processor.apply_chat_template(
             messages,
@@ -342,7 +324,7 @@ class LocalHFBackend(BaseVLMBackend):
         gc.collect()
 
         return decoded.strip(), {
-            "source_size": (resized_w, resized_h),
+            "source_size": (resized_w, resized_h) if image is not None else None,
             "coord_space": "pixel",
             "device": self.device,
         }
@@ -390,39 +372,31 @@ class OpenAICompatBackend(BaseVLMBackend):
 
     def generate(
         self,
-        image: Image.Image,
+        image: Image.Image | None,
         system_prompt: str,
         user_prompt: str,
         history: list[dict[str, str]] | None = None,
         max_new_tokens: int | None = None,
     ) -> tuple[str, dict[str, Any]]:
         client = self._get_client()
-        data_url, encoded_size = encode_image_to_base64(image)
-
         messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
-        if history:
-            messages.append(
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "image_url", "image_url": {"url": data_url}},
-                        {"type": "text", "text": history[0]["content"]},
-                    ],
-                }
-            )
-            for turn in history[1:]:
-                messages.append({"role": turn["role"], "content": turn["content"]})
+        encoded_size = None
+        if image is None:
             messages.append({"role": "user", "content": user_prompt})
         else:
-            messages.append(
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "image_url", "image_url": {"url": data_url}},
-                        {"type": "text", "text": user_prompt},
-                    ],
-                }
-            )
+            data_url, encoded_size = encode_image_to_base64(image)
+            first_prompt = history[0]["content"] if history else user_prompt
+            messages.append({
+                "role": "user",
+                "content": [
+                    {"type": "image_url", "image_url": {"url": data_url}},
+                    {"type": "text", "text": first_prompt},
+                ],
+            })
+            if history:
+                for turn in history[1:]:
+                    messages.append({"role": turn["role"], "content": turn["content"]})
+                messages.append({"role": "user", "content": user_prompt})
 
         response = client.chat.completions.create(
             model=self.model_name,
@@ -549,6 +523,16 @@ class VLMEngine:
                 error=f"JSON parsing/validation failed: {exc}",
                 image_size=(orig_w, orig_h),
             )
+
+    def interpret_text(self, system_prompt: str, text: str) -> dict[str, Any]:
+        """Generate a structured response using the configured model without a photo."""
+        raw_text, _ = self.backend.generate(
+            image=None,
+            system_prompt=system_prompt,
+            user_prompt=text,
+            max_new_tokens=512,
+        )
+        return extract_json_from_text(raw_text)
 
     def ask(
         self,

@@ -98,7 +98,7 @@ For automatic replies, set `ZALO_BOT_TOKEN`, `ZALO_CHAT_ID`, and `API_KEY` in yo
 python -m scripts.run_zalo_bot
 ```
 
-In Zalo, send `/batch`, then upload up to 10 receipt photos. The bot waits for your command, including after the tenth photo. People are identified by number. Send `/split` in Zalo for help.
+In Zalo, say “Start a batch” or send `/batch`, then upload up to 10 receipt photos. The bot waits for your command, including after the tenth photo. Describe how to split the bill in English or Vietnamese, for example, “Chia cho 3 người, người thứ 3 không uống cà phê” or “Split between Mai, Linh, and An; Mai and An had the coffee.” The configured model interprets your request, and the bot calculates the shares from the receipts. If only one unnamed person skips an item, the bot uses the last person number. Send `/split` in Zalo for help.
 
 - `/split 3` splits the bill equally.
 - `split for 3 ppl and one is not drink coffee at all` splits coffee among people 1 and 2, with person 3 paying a share of the rest.
