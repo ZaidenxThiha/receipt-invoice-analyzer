@@ -5,26 +5,31 @@ import time
 
 from src.config import get_default_config
 from src.vlm_engine import VLMEngine
-from src.zalo import ZaloError, call_zalo, reply_to_photo
+from src.zalo import ZaloError, ZaloReceiptBatch, call_zalo
 
 
 def main() -> None:
     config = get_default_config()
     token = os.getenv("ZALO_BOT_TOKEN", "").strip()
     chat_id = os.getenv("ZALO_CHAT_ID", "").strip()
-    if not (token and chat_id and config.api_key):
-        raise SystemExit("Set ZALO_BOT_TOKEN, ZALO_CHAT_ID, and API_KEY.")
+    backend = os.getenv("ZALO_INFERENCE_BACKEND", "api").strip().lower()
+    if backend not in ("api", "local"):
+        raise SystemExit("Set ZALO_INFERENCE_BACKEND to api or local.")
+    if not (token and chat_id):
+        raise SystemExit("Set ZALO_BOT_TOKEN and ZALO_CHAT_ID.")
+    if backend == "api" and not config.api_key:
+        raise SystemExit("Set API_KEY or select the local inference backend.")
     try:
         call_zalo(token, "getMe")
     except ZaloError as exc:
         raise SystemExit(str(exc)) from None
-    engine = VLMEngine(backend="api", config=config)
+    bot = ZaloReceiptBatch(token, chat_id, VLMEngine(backend=backend, config=config))
     print("Listening for receipt photos in the configured Zalo chat.", flush=True)
     while True:
         try:
             event = call_zalo(token, "getUpdates", {"timeout": 30}).get("result")
             if event:
-                reply_to_photo(token, event, engine, chat_id)
+                bot.handle(event)
             else:
                 time.sleep(1)
         except ZaloError as exc:

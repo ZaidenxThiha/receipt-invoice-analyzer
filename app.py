@@ -364,7 +364,8 @@ with st.sidebar:
             except ZaloError as exc:
                 st.error(str(exc))
 
-        st.caption("A test sends the photo to your configured inference API. Use the bot worker for automatic replies.")
+        st.caption("A test sends one photo to your configured inference API.")
+        st.caption("With the bot worker running, send /batch in Zalo, then up to 10 photos. Send /done to finish early.")
         if st.button("Test receipt reply"):
             if backend_mode != "API Mode" or not api_key.strip() or not zalo_chat_id.strip():
                 st.error("Select API Mode and enter an API key and private Zalo chat ID.")

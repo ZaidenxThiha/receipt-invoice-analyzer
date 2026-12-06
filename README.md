@@ -98,6 +98,10 @@ For automatic replies, set `ZALO_BOT_TOKEN`, `ZALO_CHAT_ID`, and `API_KEY` in yo
 python -m scripts.run_zalo_bot
 ```
 
+In Zalo, send `/batch`, then send up to 10 receipt photos. At 10 photos the bot replies automatically with one summary. Use `/done` for a smaller batch or `/cancel` to discard it. The summary lists individual receipts and adds readable totals by currency. Send one photo outside batch mode for an immediate individual reply.
+
+To use the downloaded model, install the local dependencies and set `ZALO_INFERENCE_BACKEND=local`. The worker still needs your Zalo token and private chat ID. Photos are fetched from Zalo, and receipt extraction runs on your machine.
+
 The worker uses Zalo long polling for development and demos. Pause it before using the website's polling buttons. Zalo recommends a webhook for a production service. See the [Zalo getUpdates guide](https://docs.zaloplatforms.com/docs/BOT/apis/getUpdates).
 
 ### Run the `CORD-v2` Benchmark Evaluation
