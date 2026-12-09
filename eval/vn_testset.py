@@ -15,7 +15,6 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import os
 import sys
 import time
 from datetime import datetime, timezone
@@ -119,18 +118,9 @@ def _make_engine(args: argparse.Namespace):
     from src.vlm_engine import VLMEngine
 
     cfg = get_default_config()
-    if args.backend == "gwai":
-        cfg.api_key = os.getenv("GWAI_API_KEY") or cfg.api_key
     if args.model:
-        if args.backend == "local":
-            cfg.local_model_id = args.model
-        else:
-            cfg.api_model_name = args.model
-    if args.max_pixels:
-        cfg.max_pixels = args.max_pixels
-    engine = VLMEngine(backend=args.backend, config=cfg)
-    engine.warmup()
-    return engine
+        cfg.api_model_name = args.model
+    return VLMEngine(backend="api", config=cfg)
 
 
 def _predict(engine, image: Image.Image, app_pipeline: bool) -> tuple[Any, float]:
@@ -230,7 +220,7 @@ def cmd_run(args: argparse.Namespace) -> None:
     summary = summarize(rows, latencies)
     summary.update(
         run=name, model=engine.model_name, backend=args.backend,
-        review_step=not args.no_review, max_pixels=args.max_pixels,
+        review_step=not args.no_review,
         timestamp_utc=datetime.now(timezone.utc).isoformat(),
         by_tag=_by_tag(labels, rows),
     )
@@ -308,9 +298,8 @@ def main() -> None:
     for cmd, func, helptext in (("draft", cmd_draft, "pre-fill unverified labels with the model"),
                                 ("run", cmd_run, "score a model on verified labels")):
         p = sub.add_parser(cmd, help=helptext)
-        p.add_argument("--backend", choices=["local", "api", "gwai"], default="api")
-        p.add_argument("--model", help="override the local model id or API model name")
-        p.add_argument("--max_pixels", type=int)
+        p.add_argument("--backend", choices=["api"], default="api")
+        p.add_argument("--model", help="override the API model name (MODEL_NAME)")
         p.set_defaults(func=func)
     sub.choices["draft"].add_argument("--force", action="store_true", help="redraft labels that have items")
     sub.choices["run"].add_argument("--name", help="results folder name under data/eval_results/vn_testset")

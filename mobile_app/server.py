@@ -1,7 +1,7 @@
-"""Customer-facing Mobile Web App (PWA) backend powered by Starlette & Qwen2.5-VL.
+"""Customer-facing mobile web app (PWA) backend.
 
-The laptop owner starts this server once (locally on MPS/CUDA/CPU, or via --backend api).
-Customers simply open the mobile web app on their phone with zero configuration UI.
+Receipts are read by Qwen2.5-VL 3B through Ollama on the Mac, or by Qwen3-VL Plus over
+the Qwen Cloud API. Customers open the app on their phone with no setup.
 """
 
 from __future__ import annotations
@@ -32,13 +32,7 @@ from starlette.staticfiles import StaticFiles
 from mobile_app.item_review import grouped_items, review_line_amounts
 from mobile_app.relay import cloud_forward
 from mobile_app.telemetry import ScanTrace
-from src.config import (
-    REAL_SAMPLES_DIR,
-    RESOLUTION_PRESETS,
-    detect_device,
-    get_default_config,
-    get_device_display_name,
-)
+from src.config import REAL_SAMPLES_DIR, get_default_config
 from src.image_io import open_oriented_image
 from src.item_categories import ITEM_CATEGORIES, categorize_item
 from src.schema import ReceiptExtraction
@@ -66,8 +60,6 @@ CUSTOMER_STARTER_QUESTIONS: list[str] = [
 ]
 
 # Server-side runtime settings (set once on the laptop, never exposed to customers)
-_SERVER_BACKEND = os.getenv("MOBILE_BACKEND", "api" if os.getenv("VERCEL") else "local").strip().lower()
-_SERVER_RESOLUTION = os.getenv("MOBILE_RESOLUTION", "Balanced (1024 tokens)").strip()
 
 # Two models the customer can pick between on the scan screen.
 #   local: Qwen2.5-VL-3B on the Mac (Ollama). On Vercel it is reached through the relay.
@@ -116,8 +108,6 @@ def _open_oriented_image(raw_bytes: bytes) -> Image.Image:
 
 
 def _inference_key() -> str:
-    if _SERVER_BACKEND == "gwai":
-        return os.getenv("GWAI_API_KEY", "").strip()
     return (os.getenv("API_KEY") or os.getenv("DASHSCOPE_API_KEY") or "").strip()
 
 
@@ -161,25 +151,14 @@ def _get_engine(choice: str = "local") -> VLMEngine:
     with _engine_lock:
         if choice not in _engines:
             cfg = get_default_config()
-            if choice == "local" and _SERVER_BACKEND == "local":
-                backend = "local"
-                cfg.min_pixels, cfg.max_pixels = RESOLUTION_PRESETS.get(
-                    _SERVER_RESOLUTION,
-                    (cfg.min_pixels, cfg.max_pixels),
-                )
-            elif choice == "local":
-                backend = "api"
+            if choice == "local":
                 cfg.api_base_url = _LOCAL_API_BASE_URL
                 cfg.api_model_name = _LOCAL_MODEL_NAME
                 cfg.api_key = ""
                 cfg.api_coord_space = "pixel"
             else:
-                backend = "gwai" if _SERVER_BACKEND == "gwai" else "api"
                 cfg.api_key = _inference_key()
-            engine = VLMEngine(backend=backend, config=cfg)  # type: ignore[arg-type]
-            if backend == "local":
-                engine.warmup()
-            _engines[choice] = engine
+            _engines[choice] = VLMEngine(backend="api", config=cfg)
         return _engines[choice]
 
 
@@ -550,32 +529,12 @@ app = create_app()
 
 
 def main() -> None:
-    global _SERVER_BACKEND, _SERVER_RESOLUTION
-
     parser = argparse.ArgumentParser(description="Start the ReceiptLens customer mobile web app server.")
     parser.add_argument("--host", default="0.0.0.0", help="Bind host (default: 0.0.0.0)")
     parser.add_argument("--port", type=int, default=8000, help="Port (default: 8000)")
-    parser.add_argument("--backend", choices=["local", "api", "gwai"], default=_SERVER_BACKEND, help="Model backend (default: local)")
-    parser.add_argument(
-        "--resolution",
-        choices=list(RESOLUTION_PRESETS.keys()),
-        default=_SERVER_RESOLUTION,
-        help="Local VLM resolution budget",
-    )
-    parser.add_argument(
-        "--preload",
-        action="store_true",
-        help="Warm up the local Qwen2.5-VL model before accepting phone requests",
-    )
+    # Kept so existing start commands keep working; every model is reached over an API.
+    parser.add_argument("--backend", choices=["api"], default="api", help=argparse.SUPPRESS)
     args = parser.parse_args()
-
-    _SERVER_BACKEND = args.backend
-    _SERVER_RESOLUTION = args.resolution
-
-    if args.preload and _SERVER_BACKEND == "local":
-        print("Warming up local Qwen2.5-VL model on", get_device_display_name(detect_device()), "...", flush=True)
-        _get_engine("local")
-        print("Model is warm and ready for instant phone scans.", flush=True)
 
     lan_ip = _get_lan_ip()
     print("\n" + "=" * 62)
@@ -584,7 +543,7 @@ def main() -> None:
     print(f"  This laptop : http://localhost:{args.port}")
     if lan_ip:
         print(f"  Your phone  : http://{lan_ip}:{args.port}")
-    print(f"  Engine      : {_SERVER_BACKEND.upper()} ({get_device_display_name(detect_device())})")
+    print(f"  Models      : {_LOCAL_MODEL_NAME} (Ollama) and {get_default_config().api_model_name} (API)")
     print("  Install PWA : Open on phone → Share → Add to Home Screen")
     print("=" * 62 + "\n")
 

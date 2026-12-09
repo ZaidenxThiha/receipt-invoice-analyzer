@@ -1,4 +1,4 @@
-"""Image loading and resizing shared by the apps, the Zalo bot and the API backends."""
+"""Image loading and resizing shared by the phone app, the scanner and the model API."""
 
 from __future__ import annotations
 

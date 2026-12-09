@@ -44,7 +44,7 @@ class _StubEngine:
             extraction=ext,
             raw_text="{}",
             elapsed_sec=0.12,
-            backend="local",
+            backend="api",
             model_name=self.model_name,
             json_valid=True,
             image_size=image.size,

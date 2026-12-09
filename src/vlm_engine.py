@@ -1,9 +1,8 @@
-"""Unified VLM inference engine supporting Local Qwen2.5-VL and OpenAI-compatible APIs."""
+"""Receipt extraction through OpenAI-compatible vision APIs (Ollama on the Mac, Qwen Cloud)."""
 
 from __future__ import annotations
 
 import base64
-import gc
 import io
 import json
 import re
@@ -11,18 +10,9 @@ import time
 from abc import ABC, abstractmethod
 from typing import Any, Literal
 
-import httpx
 from PIL import Image
 
-from src.config import (
-    AppConfig,
-    DEFAULT_REQUEST_TIMEOUT,
-    GWAI_MESSAGES_URL,
-    GWAI_MODEL_NAME,
-    detect_device,
-    detect_torch_dtype,
-    get_default_config,
-)
+from src.config import AppConfig, DEFAULT_REQUEST_TIMEOUT, get_default_config
 from src.image_io import API_MAX_PIXELS, resize_to_pixel_budget
 from src.prompts import (
     EXAMPLE_ONLY_VALUES,
@@ -267,173 +257,6 @@ class BaseVLMBackend(ABC):
         """Run multimodal generation and return ``(raw_text, metadata)``."""
 
 
-class LocalHFBackend(BaseVLMBackend):
-    """Local Hugging Face inference backend for Qwen2.5-VL (MPS / CUDA / CPU)."""
-
-    backend_name = "local"
-
-    def __init__(
-        self,
-        model_id: str | None = None,
-        min_pixels: int | None = None,
-        max_pixels: int | None = None,
-        device: Literal["mps", "cuda", "cpu"] | None = None,
-        max_new_tokens: int = 1024,
-    ) -> None:
-        cfg = get_default_config()
-        self.model_name = model_id or cfg.local_model_id
-        self.min_pixels = min_pixels or cfg.min_pixels
-        self.max_pixels = max_pixels or cfg.max_pixels
-        self.device = device or detect_device()
-        self.max_new_tokens = max_new_tokens
-        self._model: Any = None
-        self._processor: Any = None
-
-    def load(self) -> None:
-        """Lazily load Qwen2.5-VL model weights and processor onto the detected device."""
-        if self._model is not None and self._processor is not None:
-            return
-
-        import torch
-        from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration
-
-        dtype = detect_torch_dtype(self.device)
-        load_kwargs: dict[str, Any] = {
-            "dtype": dtype,
-            "low_cpu_mem_usage": True,
-        }
-        if self.device == "cuda":
-            load_kwargs["device_map"] = "auto"
-
-        try:
-            self._model = Qwen2_5_VLForConditionalGeneration.from_pretrained(
-                self.model_name,
-                **load_kwargs,
-            )
-        except TypeError:
-            # Backward compatibility for transformers versions expecting torch_dtype
-            load_kwargs.pop("dtype", None)
-            load_kwargs["torch_dtype"] = dtype
-            self._model = Qwen2_5_VLForConditionalGeneration.from_pretrained(
-                self.model_name,
-                **load_kwargs,
-            )
-
-        if self.device in ("mps", "cpu"):
-            self._model = self._model.to(self.device)
-
-        self._model.eval()
-        try:
-            self._processor = AutoProcessor.from_pretrained(
-                self.model_name,
-                size={"shortest_edge": self.min_pixels, "longest_edge": self.max_pixels},
-            )
-        except Exception:
-            self._processor = AutoProcessor.from_pretrained(
-                self.model_name,
-                min_pixels=self.min_pixels,
-                max_pixels=self.max_pixels,
-            )
-
-    def _compute_resized_dimensions(self, image: Image.Image) -> tuple[int, int]:
-        """Compute exact (width, height) that Qwen2.5-VL's smart_resize uses internally."""
-        try:
-            from qwen_vl_utils import smart_resize
-
-            orig_w, orig_h = image.size
-            resized_h, resized_w = smart_resize(
-                orig_h,
-                orig_w,
-                factor=28,
-                min_pixels=self.min_pixels,
-                max_pixels=self.max_pixels,
-            )
-            return int(resized_w), int(resized_h)
-        except Exception:
-            return image.size
-
-    def generate(
-        self,
-        image: Image.Image | None,
-        system_prompt: str,
-        user_prompt: str,
-        history: list[dict[str, str]] | None = None,
-        max_new_tokens: int | None = None,
-    ) -> tuple[str, dict[str, Any]]:
-        import torch
-        from qwen_vl_utils import process_vision_info
-
-        self.load()
-
-        messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
-        if image is None:
-            messages.append({"role": "user", "content": user_prompt})
-        else:
-            rgb_image = image.convert("RGB")
-            resized_w, resized_h = self._compute_resized_dimensions(rgb_image)
-            image_content = {
-                "type": "image",
-                "image": rgb_image,
-                "min_pixels": self.min_pixels,
-                "max_pixels": self.max_pixels,
-            }
-            first_prompt = history[0]["content"] if history else user_prompt
-            messages.append({
-                "role": "user",
-                "content": [image_content, {"type": "text", "text": first_prompt}],
-            })
-            if history:
-                for turn in history[1:]:
-                    messages.append({"role": turn["role"], "content": turn["content"]})
-                messages.append({"role": "user", "content": user_prompt})
-
-        text_prompt = self._processor.apply_chat_template(
-            messages,
-            tokenize=False,
-            add_generation_prompt=True,
-        )
-        image_inputs, video_inputs = process_vision_info(messages)
-        inputs = self._processor(
-            text=[text_prompt],
-            images=image_inputs,
-            videos=video_inputs,
-            padding=True,
-            return_tensors="pt",
-        )
-        inputs = inputs.to(self._model.device)
-
-        with torch.inference_mode():
-            generated_ids = self._model.generate(
-                **inputs,
-                max_new_tokens=max_new_tokens or self.max_new_tokens,
-                do_sample=False,
-            )
-
-        trimmed = [
-            out_ids[len(in_ids) :]
-            for in_ids, out_ids in zip(inputs.input_ids, generated_ids)
-        ]
-        decoded = self._processor.batch_decode(
-            trimmed,
-            skip_special_tokens=True,
-            clean_up_tokenization_spaces=False,
-        )[0]
-
-        # Reclaim accelerator memory cleanly between runs
-        del inputs, generated_ids, trimmed
-        if self.device == "mps" and hasattr(torch, "mps"):
-            torch.mps.empty_cache()
-        elif self.device == "cuda":
-            torch.cuda.empty_cache()
-        gc.collect()
-
-        return decoded.strip(), {
-            "source_size": (resized_w, resized_h) if image is not None else None,
-            "coord_space": "pixel",
-            "device": self.device,
-        }
-
-
 def resolve_api_coord_space(model_name: str, setting: str = "auto") -> str:
     """Box coordinate space of an API model.
 
@@ -549,97 +372,12 @@ class OpenAICompatBackend(BaseVLMBackend):
         }
 
 
-class GwaiMessagesBackend(BaseVLMBackend):
-    """DeepSeek through GWAI's Anthropic-compatible Messages endpoint."""
-
-    backend_name = "gwai"
-    model_name = GWAI_MODEL_NAME
-
-    def __init__(self, api_key: str, timeout: float = DEFAULT_REQUEST_TIMEOUT) -> None:
-        self.api_key = api_key.strip()
-        self.timeout = timeout
-
-    def generate(
-        self,
-        image: Image.Image | None,
-        system_prompt: str,
-        user_prompt: str,
-        history: list[dict[str, str]] | None = None,
-        max_new_tokens: int | None = None,
-    ) -> tuple[str, dict[str, Any]]:
-        if not self.api_key:
-            raise ValueError("Enter your GWAI API key to use DeepSeek.")
-
-        messages: list[dict[str, Any]] = []
-        image_size = None
-        if image is not None:
-            data_url, image_size = encode_image_to_base64(image)
-            media_header, data = data_url.split(",", 1)
-            media_type = media_header.removeprefix("data:").removesuffix(";base64")
-            first_prompt = history[0]["content"] if history else user_prompt
-            messages.append({
-                "role": "user",
-                "content": [
-                    {
-                        "type": "image",
-                        "source": {"type": "base64", "media_type": media_type, "data": data},
-                    },
-                    {"type": "text", "text": first_prompt},
-                ],
-            })
-            if history:
-                messages.extend(history[1:])
-                messages.append({"role": "user", "content": user_prompt})
-        else:
-            messages.append({"role": "user", "content": user_prompt})
-
-        try:
-            response = httpx.post(
-                GWAI_MESSAGES_URL,
-                headers={
-                    "x-api-key": self.api_key,
-                    "anthropic-version": "2023-06-01",
-                    "content-type": "application/json",
-                },
-                json={
-                    "model": self.model_name,
-                    "max_tokens": max_new_tokens or 1024,
-                    "system": system_prompt,
-                    "messages": messages,
-                },
-                timeout=self.timeout,
-                follow_redirects=False,
-            )
-            response.raise_for_status()
-            body = response.json()
-        except httpx.HTTPStatusError as exc:
-            status = exc.response.status_code
-            if status in (401, 403):
-                raise RuntimeError("GWAI rejected the API key or model access.") from None
-            if status == 429:
-                raise RuntimeError("GWAI rate or quota limit reached.") from None
-            raise RuntimeError(f"GWAI request failed (HTTP {status}).") from None
-        except (httpx.RequestError, ValueError):
-            raise RuntimeError("Could not read a response from GWAI.") from None
-
-        blocks = body.get("content") if isinstance(body, dict) else None
-        if not isinstance(blocks, list):
-            raise RuntimeError("GWAI returned an unexpected response.")
-        text = "\n".join(
-            block["text"] for block in blocks
-            if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str)
-        ).strip()
-        if not text:
-            raise RuntimeError("GWAI returned no text.")
-        return text, {"source_size": image_size, "coord_space": "auto"}
-
-
 class VLMEngine:
-    """High-level facade wrapping interchangeable local and API VLM backends."""
+    """Receipt extraction and follow-up questions over an OpenAI-compatible vision API."""
 
     def __init__(
         self,
-        backend: Literal["local", "api", "gwai"] = "local",
+        backend: Literal["api"] = "api",
         config: AppConfig | None = None,
         custom_backend: BaseVLMBackend | None = None,
     ) -> None:
@@ -647,14 +385,6 @@ class VLMEngine:
         self.backend_type = backend
         if custom_backend is not None:
             self.backend = custom_backend
-        elif backend == "local":
-            self.backend = LocalHFBackend(
-                model_id=self.config.local_model_id,
-                min_pixels=self.config.min_pixels,
-                max_pixels=self.config.max_pixels,
-                device=self.config.device,
-                max_new_tokens=self.config.max_new_tokens,
-            )
         elif backend == "api":
             self.backend = OpenAICompatBackend(
                 base_url=self.config.api_base_url,
@@ -665,36 +395,21 @@ class VLMEngine:
                 timeout=self.config.request_timeout,
                 coord_space=self.config.api_coord_space,
             )
-        elif backend == "gwai":
-            self.backend = GwaiMessagesBackend(self.config.api_key, timeout=self.config.request_timeout)
         else:
-            raise ValueError(f"Unsupported backend: {backend!r}. Use 'local', 'api', or 'gwai'.")
+            raise ValueError(f"Unsupported backend: {backend!r}. Use 'api'.")
 
     @property
     def model_name(self) -> str:
         return self.backend.model_name
 
-    def warmup(self) -> float:
-        """Pre-load local model weights so inference latency excludes one-time loading."""
-        t0 = time.perf_counter()
-        if isinstance(self.backend, LocalHFBackend):
-            self.backend.load()
-        return round(time.perf_counter() - t0, 3)
-
     def extract(self, image: Image.Image) -> InferenceResult:
         """Run structured receipt extraction + visual grounding with latency tracking."""
         orig_w, orig_h = image.size
-        if self.backend.backend_name == "local":
-            coord_hint = " Use absolute pixel coordinates relative to the input image."
-        elif getattr(self.backend, "coord_space", "pixel") == "normalized_1000":
+        if getattr(self.backend, "coord_space", "pixel") == "normalized_1000":
             coord_hint = " Use coordinates on a 0-1000 scale relative to the image width and height."
         else:
             coord_hint = " Use pixel coordinates [x1, y1, x2, y2] relative to the image."
         prompt = build_extraction_prompt(coord_hint=coord_hint)
-
-        # Ensure one-time model loading happens before timing pure inference latency
-        if isinstance(self.backend, LocalHFBackend):
-            self.backend.load()
 
         t0 = time.perf_counter()
         try:
@@ -763,16 +478,6 @@ class VLMEngine:
                 metrics=metrics,
             )
 
-    def interpret_text(self, system_prompt: str, text: str) -> dict[str, Any]:
-        """Generate a structured response using the configured model without a photo."""
-        raw_text, _ = self.backend.generate(
-            image=None,
-            system_prompt=system_prompt,
-            user_prompt=text,
-            max_new_tokens=512,
-        )
-        return extract_json_from_text(raw_text)
-
     def ask(
         self,
         image: Image.Image,
@@ -785,8 +490,6 @@ class VLMEngine:
             extraction.model_dump() if isinstance(extraction, ReceiptExtraction) else extraction
         )
         prompt = build_qa_prompt(extraction_dict, question)
-        if isinstance(self.backend, LocalHFBackend):
-            self.backend.load()
         t0 = time.perf_counter()
         answer, _meta = self.backend.generate(
             image=image,
