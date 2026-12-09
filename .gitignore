@@ -22,3 +22,8 @@ env/
 
 .vercel/
 .vercel
+
+# Vietnamese receipt test set: real photos and labels hold personal data
+data/vn_testset/*
+!data/vn_testset/README.md
+data/eval_results/vn_testset/**/predictions.json

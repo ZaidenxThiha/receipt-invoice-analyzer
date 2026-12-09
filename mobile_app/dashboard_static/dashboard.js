@@ -211,6 +211,268 @@ function renderInspector(scan, scanActive) {
   ].filter(Boolean).join(" ");
 }
 
+const modelLabels = {local: "Qwen2.5-VL 3B · Mac", cloud: "Qwen3-VL Plus · API", legacy: "Older scans"};
+const modelLabel = model => modelLabels[model] || modelLabels.legacy;
+const KEY_FIELDS = ["merchant", "date", "subtotal", "tax", "total"];
+// Measured pipeline phases: [label, start stage, end stage]. Elapsed times are seconds since received.
+const PHASES = [
+  ["Prepare image", "received", "inference"],
+  ["Model pass", "inference", "extracted"],
+  ["Verify (and re-read)", "extracted", "verified"],
+  ["Draw highlights", "verified", "rendered"],
+  ["Send reply", "rendered", "finished"],
+];
+
+const average = values => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+
+function medianTime(times) {
+  const sorted = times.slice().sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  if (!sorted.length) return null;
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function stageMetrics(scan, stage) {
+  return scan.find(row => row.stage === stage)?.metrics || {};
+}
+
+// Computer-vision results for one finished scan, from the telemetry the scanner records.
+function scanVision(scan) {
+  const extracted = stageMetrics(scan, "extracted");
+  const verified = stageMetrics(scan, "verified");
+  const rendered = scan.find(row => row.stage === "rendered");
+  const metrics = rendered?.metrics || {};
+  const hasFields = KEY_FIELDS.every(field => `has_${field}` in metrics);
+  return {
+    inputPixels: extracted.input_width && extracted.input_height ? extracted.input_width * extracted.input_height : null,
+    inputSize: extracted.input_width ? `${extracted.input_width} × ${extracted.input_height}` : null,
+    modelSec: extracted.request_ms ? extracted.request_ms / 1000 : null,
+    fieldsFound: hasFields ? KEY_FIELDS.reduce((sum, field) => sum + metrics[`has_${field}`], 0) : null,
+    highlighted: "grounded_fields" in metrics ? metrics.grounded_fields : null,
+    lineItems: "rows" in metrics ? metrics.rows : null,
+    checksPassed: verified.checks_passed ?? null,
+    checksTotal: verified.checks_total ?? null,
+    reread: scan.some(row => row.stage === "review"),
+    status: scan.find(row => row.stage === "verified")?.outcome || null,
+  };
+}
+
+function scanPhases(scan) {
+  const at = Object.fromEntries(scan.map(row => [row.stage, row.elapsed]));
+  return PHASES.map(([, start, end]) => (start in at && end in at ? Math.max(0, at[end] - at[start]) : 0));
+}
+
+const finishedScans = scans => scans.filter(scan => scan.at(-1).stage === "finished" && scan.at(-1).outcome !== "rejected");
+const fixed = (value, digits = 1) => (value === null || value === undefined ? "—" : value.toFixed(digits));
+
+function renderScanLog(scans) {
+  const finished = finishedScans(scans);
+  byId("scan-log-count").textContent = `${finished.length} ${finished.length === 1 ? "scan" : "scans"}`;
+  byId("scan-log-empty").hidden = finished.length > 0;
+  byId("scan-log").replaceChildren(...finished.slice(0, 20).map(scan => {
+    const last = scan.at(-1);
+    const vision = scanVision(scan);
+    const bill = last.outcome !== "completed" ? outcomes[last.outcome] || last.outcome
+      : vision.status ? outcomes[vision.status] || vision.status : "—";
+    const row = element("tr");
+    row.dataset.model = last.model || "legacy";
+    const time = element("time", timeLabel(scan[0].observed));
+    time.dateTime = new Date(scan[0].observed * 1000).toISOString();
+    const timeCell = element("td");
+    timeCell.append(time);
+    const billCell = element("td");
+    const chip = element("span", bill, "bill-chip");
+    chip.dataset.outcome = last.outcome === "completed" ? vision.status || "" : last.outcome;
+    billCell.append(chip);
+    row.append(timeCell, element("td", scan[0].scan), element("td", modelLabel(last.model)),
+      element("td", formatSeconds(last.elapsed)),
+      element("td", vision.modelSec === null ? "—" : formatSeconds(vision.modelSec)),
+      element("td", vision.inputSize || "—"),
+      element("td", vision.fieldsFound === null ? "—" : `${vision.fieldsFound} / 5`),
+      element("td", vision.highlighted === null ? "—" : formatNumber(vision.highlighted)),
+      element("td", vision.lineItems === null ? "—" : formatNumber(vision.lineItems)),
+      element("td", vision.checksTotal ? `${vision.checksPassed} / ${vision.checksTotal}` : "—"),
+      billCell);
+    return row;
+  }));
+}
+
+function legendItem(label, className) {
+  const item = element("li");
+  item.append(element("span", undefined, `legend-swatch ${className}`), element("span", label));
+  return item;
+}
+
+// Stacked bar per model: median time in each measured phase.
+function renderPhaseChart(byModel) {
+  const rows = [];
+  const series = [...byModel].filter(([key, group]) => key !== "legacy" && group.length);
+  const medians = series.map(([key, group]) => [key, PHASES.map((_, index) => medianTime(group.map(scan => scanPhases(scan)[index])) || 0)]);
+  const maximum = Math.max(1, ...medians.map(([, parts]) => parts.reduce((a, b) => a + b, 0)));
+  for (const [key, parts] of medians) {
+    const total = parts.reduce((a, b) => a + b, 0);
+    const row = element("li", undefined, "stack-row");
+    const track = element("span", undefined, "stack-track");
+    track.setAttribute("role", "img");
+    track.setAttribute("aria-label", `${modelLabel(key)}: ${PHASES.map(([label], i) => `${label} ${formatSeconds(parts[i])}`).join(", ")}`);
+    parts.forEach((value, index) => {
+      if (!value) return;
+      const part = element("span", undefined, `stack-part phase-${index}`);
+      part.style.width = `${100 * value / maximum}%`;
+      part.title = `${PHASES[index][0]}: ${formatSeconds(value)}`;
+      track.append(part);
+    });
+    row.append(element("span", modelLabel(key), "bar-label"), track, element("span", formatSeconds(total), "bar-value"));
+    rows.push(row);
+  }
+  byId("phase-chart").replaceChildren(...rows);
+  byId("phase-legend").replaceChildren(...PHASES.map(([label], index) => legendItem(label, `phase-${index}`)));
+  byId("phase-chart-empty").hidden = rows.length > 0;
+}
+
+// Recent scans as vertical bars, coloured by model, oldest on the left.
+function renderTimeline(finished) {
+  const recent = finished.filter(scan => scan.at(-1).outcome === "completed").slice(0, 16).reverse();
+  const maximum = Math.max(1, ...recent.map(scan => scan.at(-1).elapsed));
+  byId("time-chart").replaceChildren(...recent.map(scan => {
+    const last = scan.at(-1);
+    const column = element("li", undefined, "time-column");
+    column.dataset.model = last.model || "legacy";
+    const bar = element("span", undefined, "time-bar");
+    bar.style.height = `${100 * last.elapsed / maximum}%`;
+    column.title = `${timeLabel(scan[0].observed)} · ${modelLabel(last.model)} · ${formatSeconds(last.elapsed)}`;
+    column.setAttribute("aria-label", column.title);
+    column.append(element("span", formatSeconds(last.elapsed), "time-value"), bar);
+    return column;
+  }));
+  byId("time-legend").replaceChildren(legendItem(modelLabels.local, "model-local"), legendItem(modelLabels.cloud, "model-cloud"));
+  byId("time-chart-empty").hidden = recent.length > 0;
+}
+
+// Head-to-head measures: [label, stat key, formatter, higher is better (null: no winner), maximum for the bar]
+const MEASURES = [
+  ["Median scan time", "scanTime", formatSeconds, false],
+  ["Median model pass", "modelTime", formatSeconds, false],
+  ["Key fields found (of 5)", "fields", value => `${fixed(value)} / 5`, true, 5],
+  ["Fields highlighted with a box", "highlighted", value => fixed(value), true, 5],
+  ["Line items read", "items", value => fixed(value), null],   // more rows is not automatically more correct
+  ["Bill checks passed", "checksPct", value => `${Math.round(value)}%`, true, 100],
+  ["Bills that add up", "matchedPct", value => `${Math.round(value)}%`, true, 100],
+];
+
+function modelStats(group, failedCount) {
+  const vision = group.map(scanVision);
+  const pick = name => vision.map(v => v[name]).filter(value => value !== null);
+  const passed = pick("checksPassed").reduce((a, b) => a + b, 0);
+  const checked = pick("checksTotal").reduce((a, b) => a + b, 0);
+  const verified = vision.filter(v => v.status).length;
+  const pixels = medianTime(pick("inputPixels"));
+  return {
+    count: group.length,
+    failed: failedCount,
+    scanTime: medianTime(group.map(scan => scan.at(-1).elapsed)),
+    modelTime: medianTime(pick("modelSec")),
+    megapixels: pixels ? pixels / 1e6 : null,
+    fields: average(pick("fieldsFound")),
+    highlighted: average(pick("highlighted")),
+    items: average(pick("lineItems")),
+    checksPct: checked ? 100 * passed / checked : null,
+    matchedPct: verified ? 100 * vision.filter(v => v.status === "MATCH").length / verified : null,
+    matched: vision.filter(v => v.status === "MATCH").length,
+    verified,
+  };
+}
+
+function renderModelCards(stats) {
+  const cards = ["local", "cloud"].map(key => {
+    const stat = stats.get(key);
+    const card = element("article", undefined, `model-card model-card-${key}`);
+    const head = element("div", undefined, "model-card-head");
+    head.append(element("span", undefined, `legend-swatch model-${key}`), element("h3", modelLabel(key)));
+    const big = element("p", stat?.count ? formatSeconds(stat.scanTime) : "—", "model-card-big");
+    const caption = element("p", stat?.count ? "median scan time" : "no scans yet", "model-card-caption");
+    const facts = element("dl", undefined, "model-card-facts");
+    const fact = (label, value) => {
+      const wrap = element("div");
+      wrap.append(element("dt", label), element("dd", value));
+      facts.append(wrap);
+    };
+    fact("Scans", stat ? formatNumber(stat.count) : "0");
+    fact("Model pass", stat?.modelTime ? formatSeconds(stat.modelTime) : "—");
+    fact("Image seen", stat?.megapixels ? `${fixed(stat.megapixels, 2)} MP` : "—");
+    fact("Unreadable", stat ? formatNumber(stat.failed) : "0");
+    card.append(head, big, caption, facts);
+    return card;
+  });
+  byId("model-cards").replaceChildren(...cards);
+}
+
+function renderHeadToHead(stats) {
+  const models = ["local", "cloud"].filter(key => stats.get(key)?.count);
+  byId("head-to-head-empty").hidden = models.length > 0;
+  byId("head-to-head").replaceChildren(...MEASURES.map(([label, key, format, higherBetter, cap]) => {
+    const values = models.map(model => stats.get(model)[key]).filter(value => value !== null && value !== undefined);
+    const maximum = cap || Math.max(1e-9, ...values);
+    const best = values.length > 1 && higherBetter !== null ? (higherBetter ? Math.max(...values) : Math.min(...values)) : null;
+    const group = element("div", undefined, "h2h-row");
+    group.append(element("p", label, "h2h-label"));
+    for (const model of models) {
+      const value = stats.get(model)[key];
+      const line = element("div", undefined, "h2h-line");
+      const track = element("span", undefined, "h2h-track");
+      const fill = element("span", undefined, `h2h-fill model-${model}`);
+      fill.style.width = value === null || value === undefined ? "0%" : `${Math.min(100, 100 * value / maximum)}%`;
+      track.append(fill);
+      const shown = value === null || value === undefined ? "—" : format(value);
+      const valueText = element("span", shown, "h2h-value");
+      if (best !== null && value === best && values.filter(v => v === best).length === 1) {
+        valueText.classList.add("is-best");
+        valueText.title = higherBetter ? "Higher is better" : "Lower is better";
+      }
+      line.append(element("span", modelLabel(model).split(" · ")[0], "h2h-model"), track, valueText);
+      group.append(line);
+    }
+    return group;
+  }));
+}
+
+function renderModelComparison(scans) {
+  const finished = finishedScans(scans);
+  const byModel = new Map(Object.keys(modelLabels).map(key => [key, []]));
+  const failed = new Map(Object.keys(modelLabels).map(key => [key, 0]));
+  for (const scan of finished) {
+    const key = byModel.has(scan.at(-1).model) ? scan.at(-1).model : "legacy";
+    if (scan.at(-1).outcome === "completed") byModel.get(key).push(scan);
+    else failed.set(key, failed.get(key) + 1);
+  }
+  const stats = new Map([...byModel].map(([key, group]) => [key, modelStats(group, failed.get(key))]));
+  renderModelCards(stats);
+  renderHeadToHead(stats);
+  const rows = [];
+  for (const [key, stat] of stats) {
+    if (key === "legacy" && !stat.count && !stat.failed) continue;
+    const row = element("tr");
+    const heading = element("th", modelLabel(key));
+    heading.scope = "row";
+    row.append(heading,
+      element("td", formatNumber(stat.count)),
+      element("td", stat.scanTime === null ? "—" : formatSeconds(stat.scanTime)),
+      element("td", stat.modelTime === null ? "—" : formatSeconds(stat.modelTime)),
+      element("td", stat.megapixels ? `${fixed(stat.megapixels, 2)} MP` : "—"),
+      element("td", stat.fields === null ? "—" : `${fixed(stat.fields)} / 5`),
+      element("td", stat.highlighted === null ? "—" : fixed(stat.highlighted)),
+      element("td", stat.items === null ? "—" : fixed(stat.items)),
+      element("td", stat.checksPct === null ? "—" : `${Math.round(stat.checksPct)}%`),
+      element("td", stat.verified ? `${stat.matched} / ${stat.verified}` : "—"),
+      element("td", formatNumber(stat.failed)));
+    rows.push(row);
+  }
+  byId("model-comparison").replaceChildren(...rows);
+  renderPhaseChart(byModel);
+  renderTimeline(finished);
+  renderScanLog(scans);
+}
+
 function update(data) {
   const groups = new Map();
   for (const row of data) {
@@ -236,13 +498,12 @@ function update(data) {
     && Date.now() / 1000 - scan?.at(-1).observed < 300;
   const current = groups.get(picker.value) || scans.find(isActive) || scans[0];
   renderInspector(current, Boolean(current && isActive(current)));
+  renderModelComparison(scans);
 
   const finished = data.filter(row => row.stage === "finished" && row.outcome === "completed");
-  const times = finished.map(row => row.elapsed).sort((a, b) => a - b);
-  const middle = Math.floor(times.length / 2);
-  const median = times.length % 2 ? times[middle] : (times[middle - 1] + times[middle]) / 2;
-  byId("latency-caption").textContent = times.length
-    ? `${times.length} completed scans, median ${formatSeconds(median)}`
+  const median = medianTime(finished.map(row => row.elapsed));
+  byId("latency-caption").textContent = finished.length
+    ? `${finished.length} completed scans, median ${formatSeconds(median)}`
     : "Completed scans appear here.";
   renderBars("chart", finished.slice(-8).reverse().map(row => [timeLabel(row.observed), row.elapsed]), formatSeconds);
   renderBars("outcomes", ["MATCH", "MISMATCH", "INSUFFICIENT_DATA"].map(status => [
@@ -257,7 +518,7 @@ function update(data) {
     const item = element("li");
     const time = element("time", timeLabel(event.observed), "event-time");
     time.dateTime = new Date(event.observed * 1000).toISOString();
-    item.append(element("code", event.scan), element("span", [labels[event.stage], stageDetail(event)].filter(Boolean).join(", ")), time);
+    item.append(element("code", event.scan), element("span", [modelLabel(event.model), labels[event.stage], stageDetail(event)].filter(Boolean).join(", ")), time);
     return item;
   }));
 }
@@ -282,3 +543,112 @@ async function poll() {
   }
 }
 poll();
+
+// -------------------- Compare both models --------------------
+
+const comparePhoto = byId("compare-photo");
+const compareSample = byId("compare-sample");
+
+async function loadCompareSamples() {
+  try {
+    const response = await fetch("/samples", {cache: "no-store"});
+    const {samples = []} = await response.json();
+    compareSample.append(...samples.map(sample => new Option(`${sample.label} (${sample.sub})`, sample.filename)));
+  } catch {
+    // Examples are optional; a photo still works.
+  }
+}
+
+comparePhoto.addEventListener("change", () => { if (comparePhoto.files.length) compareSample.value = ""; });
+compareSample.addEventListener("change", () => { if (compareSample.value) comparePhoto.value = ""; });
+
+function compareCard(result, fastest) {
+  const card = element("article", null, "compare-card");
+  const head = element("div", null, "compare-card-head");
+  head.append(element("h3", modelLabel(result.model)));
+  const chip = element("span", result.ok ? outcomes[result.status] || "No check" : "Failed", "bill-chip");
+  chip.dataset.outcome = result.ok ? result.status || "" : "error";
+  head.append(chip);
+  card.append(head);
+  const facts = element("dl", null, "compare-facts");
+  const fact = (label, value) => {
+    const wrap = element("div");
+    wrap.append(element("dt", label), element("dd", value ?? "—"));
+    facts.append(wrap);
+  };
+  fact("Scan time", `${formatSeconds(result.wall_sec)}${result.model === fastest ? " · faster" : ""}`);
+  fact("Total", result.total);
+  fact("Merchant", result.merchant);
+  fact("Line items", result.ok ? formatNumber(result.items.length) : null);
+  fact("Fields highlighted", result.ok ? formatNumber(result.grounded_count ?? 0) : null);
+  fact("Checks passed", result.checks_total ? `${result.checks_passed} / ${result.checks_total}` : null);
+  card.append(facts);
+  if (result.error && !result.ok) card.append(element("p", result.error, "compare-error"));
+  if (result.items.length) {
+    const list = element("ol", null, "compare-items");
+    list.append(...result.items.map(item => {
+      const li = element("li");
+      li.append(element("span", `${item.qty && item.qty !== 1 ? `${item.qty}× ` : ""}${item.name || "Item"}`),
+        element("span", item.total_price === null ? "—" : formatNumber(item.total_price), "bar-value"));
+      return li;
+    }));
+    card.append(list);
+  }
+  if (result.grounded_image) {
+    const img = element("img", null, "compare-image");
+    img.src = result.grounded_image;
+    img.alt = `${modelLabel(result.model)} highlights on the receipt`;
+    img.loading = "lazy";
+    card.append(img);
+  }
+  return card;
+}
+
+function compareVerdict(results) {
+  const [local, cloud] = ["local", "cloud"].map(model => results.find(result => result.model === model));
+  if (!local?.ok || !cloud?.ok) return "";
+  const parts = [];
+  const faster = local.wall_sec < cloud.wall_sec ? local : cloud;
+  const slower = faster === local ? cloud : local;
+  parts.push(`${modelLabel(faster.model)} was ${formatSeconds(slower.wall_sec - faster.wall_sec)} faster`);
+  const amount = value => String(value ?? "").replace(/[^0-9]/g, "");
+  parts.push(amount(local.total) && amount(local.total) === amount(cloud.total) ? "both read the same total" : "the totals differ");
+  parts.push(local.items.length === cloud.items.length ? `both found ${local.items.length} line items`
+    : `${local.items.length} vs ${cloud.items.length} line items`);
+  return `${parts.join(", ")}.`;
+}
+
+byId("compare-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const body = new FormData();
+  if (comparePhoto.files[0]) body.append("image", comparePhoto.files[0]);
+  else if (compareSample.value) body.append("sample_name", compareSample.value);
+  else {
+    byId("compare-status").textContent = "Choose a photo or an example receipt first.";
+    return;
+  }
+  const button = byId("compare-run");
+  button.disabled = true;
+  byId("compare-status").textContent = "Scanning with both models…";
+  byId("compare-verdict").hidden = true;
+  const started = performance.now();
+  try {
+    const response = await fetch("/compare", {method: "POST", body});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Comparison failed");
+    const okTimes = data.results.filter(result => result.ok);
+    const fastest = okTimes.length === 2 ? okTimes.reduce((a, b) => (a.wall_sec <= b.wall_sec ? a : b)).model : null;
+    byId("compare-results").replaceChildren(...data.results.map(result => compareCard(result, fastest)));
+    byId("compare-results").hidden = false;
+    const verdict = compareVerdict(data.results);
+    byId("compare-verdict").textContent = verdict;
+    byId("compare-verdict").hidden = !verdict;
+    byId("compare-status").textContent = `Finished in ${formatSeconds((performance.now() - started) / 1000)}. Both models ran at the same time.`;
+  } catch (error) {
+    byId("compare-status").textContent = error.message || "Comparison failed. Check that the scanner is running.";
+  } finally {
+    button.disabled = false;
+  }
+});
+
+loadCompareSamples();

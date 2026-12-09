@@ -7,3 +7,5 @@ data/eval_results/
 eval/
 scripts/
 tests/
+data/vn_testset/
+.claude/

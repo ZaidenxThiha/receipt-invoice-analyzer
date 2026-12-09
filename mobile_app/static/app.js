@@ -3,6 +3,7 @@
   "use strict";
 
   const STORAGE_KEY = "receiptlens_wallet_v1";
+  const MODEL_KEY = "receiptlens_model_v1";
   const MAX_HISTORY_ITEMS = 30;
   const UNCATEGORIZED = "Uncategorized";
 
@@ -24,6 +25,9 @@
       "Does the bill math add up?",
     ],
     wallet: [],
+    models: [],
+    uploadedImage: null,
+    model: null,
   };
 
   // DOM helpers
@@ -54,6 +58,8 @@
     resMerchant: $("resMerchant"),
     resMeta: $("resMeta"),
     resLang: $("resLang"),
+    modelPicker: $("modelPicker"),
+    modelOptions: $("modelOptions"),
     resTotal: $("resTotal"),
     verifyBanner: $("verifyBanner"),
     verifyHead: $("verifyHead"),
@@ -78,6 +84,9 @@
     splitOutputLabel: $("splitOutputLabel"),
     splitPerPerson: $("splitPerPerson"),
     btnShareReceipt: $("btnShareReceipt"),
+    btnCopyBill: $("btnCopyBill"),
+    btnCopyBillLabel: $("btnCopyBillLabel"),
+    btnSendBill: $("btnSendBill"),
     btnExportCsv: $("btnExportCsv"),
     btnJumpAsk: $("btnJumpAsk"),
 
@@ -408,29 +417,50 @@
     event.target.value = "";
   }
 
-  async function prepareReceiptUpload(file) {
-    if (file.size <= 3_900_000) return file;
+  // The model reads about 1 megapixel, so a full camera photo (12 MP, 2-4 MB) is mostly
+  // wasted upload time on mobile data. Shrink to ~1.3 MP, a little above what the server
+  // sends the model, so its own resize still picks the final size. The canvas also applies EXIF rotation.
+  const UPLOAD_MAX_PIXELS = 1_300_000;
+  const UPLOAD_MAX_SIDE = 2400;
+  const UPLOAD_KEEP_BYTES = 400_000;
 
+  async function prepareReceiptUpload(file) {
     const url = URL.createObjectURL(file);
     try {
       const image = new Image();
       image.src = url;
       await image.decode();
-      const scale = Math.min(1, 2200 / Math.max(image.naturalWidth, image.naturalHeight));
+      const width = image.naturalWidth;
+      const height = image.naturalHeight;
+      const scale = Math.min(
+        1,
+        Math.sqrt(UPLOAD_MAX_PIXELS / (width * height)),
+        UPLOAD_MAX_SIDE / Math.max(width, height),
+      );
+      if (scale === 1 && file.size <= UPLOAD_KEEP_BYTES) return file;
       const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      canvas.width = Math.max(1, Math.round(width * scale));
+      canvas.height = Math.max(1, Math.round(height * scale));
       canvas.getContext("2d", { alpha: false }).drawImage(image, 0, 0, canvas.width, canvas.height);
       const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
-      if (jpeg && jpeg.size <= 3_900_000) {
+      if (jpeg && jpeg.size < file.size) {
         return new File([jpeg], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
       }
     } catch {
-      return null;
+      // The browser could not decode it (e.g. HEIC on some desktops): send the original if it fits.
     } finally {
       URL.revokeObjectURL(url);
     }
-    return null;
+    return file.size <= 3_900_000 ? file : null;
+  }
+
+  function blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
   }
 
   async function runScan() {
@@ -442,7 +472,8 @@
     el.scanOverlay.hidden = false;
     el.btnScanNow.disabled = true;
     el.btnRetake.disabled = true;
-    el.scanStatusText.textContent = "Reading your receipt…";
+    const modelLabel = currentModel()?.label;
+    el.scanStatusText.textContent = modelLabel ? `Reading with ${modelLabel}…` : "Reading your receipt…";
     const upload = state.selectedFile;
     const sample = state.selectedSample;
     const controller = new AbortController();
@@ -457,11 +488,13 @@
           return;
         }
         formData.append("image", image, image.name || "receipt.jpg");
+        formData.append("client_image", "1");
+        state.uploadedImage = image;
       } else if (sample) {
         formData.append("sample_name", sample);
       }
 
-      const resp = await fetch("/api/scan", {
+      const resp = await fetch(withModel("/api/scan", state.model), {
         method: "POST",
         body: formData,
         signal: controller.signal,
@@ -475,6 +508,13 @@
         return;
       }
 
+      if (!data.original_image && upload && state.uploadedImage) {
+        data.original_image = await blobToDataUrl(state.uploadedImage);
+      }
+      if (!data.model && state.model) {
+        data.model = state.model;
+        data.model_label = modelLabel;
+      }
       openScanResult(data, { save: true });
       if (state.activeTab === "scan") {
         switchTab("receipt");
@@ -631,6 +671,7 @@
     const metaParts = [];
     if (ext.date?.value) metaParts.push(ext.date.value);
     if (ext.payment_method) metaParts.push(ext.payment_method);
+    if (scan.model_label) metaParts.push(`Read by ${scan.model_label}`);
     el.resMeta.textContent = metaParts.join(", ") || "Scanned receipt";
     el.resLang.textContent = (ext.language || "en").toUpperCase();
     el.resTotal.textContent = ext.total?.value || formatMoney(getNumericTotal(scan), cur);
@@ -710,26 +751,82 @@
 
   // -------------------- Share & Export --------------------
 
+  // Message for friends: who owes what first, then the items as proof.
   function buildShareText(scan) {
     const ext = scan.extraction;
+    const currency = ext.currency || "";
     const total = getNumericTotal(scan);
-    const hasSplit = total !== null && state.splitPeople > 1;
-    const lines = [
-      ext.merchant?.value || "Receipt",
-      ext.date?.value ? `Date: ${ext.date.value}` : null,
-      "",
-      ...(ext.items || []).map(
-        (it) => `- ${it.qty || 1}x ${it.name}: ${formatMoney(it.total_price ?? it.unit_price, ext.currency)}`
-      ),
-      "",
-      ext.subtotal?.value ? `Subtotal: ${ext.subtotal.value}` : null,
-      ext.tax?.value ? `Tax: ${ext.tax.value}` : null,
-      ext.total?.value ? `Total: ${ext.total.value}` : null,
-      hasSplit
-        ? `Split among ${state.splitPeople}${state.tipPercent ? ` with ${state.tipPercent}% tip` : ""}: ${el.splitPerPerson.textContent}`
-        : null,
-    ].filter((l) => l !== null);
+    const people = state.splitPeople;
+    const tip = state.tipPercent;
+    const merchant = ext.merchant?.value || "Our bill";
+    const lines = [ext.date?.value ? `${merchant} · ${ext.date.value}` : merchant];
+
+    if (total !== null) {
+      const scale = 10 ** currencyDigits(currency);
+      const withTip = Math.round(total * scale * (1 + tip / 100)) / scale;
+      lines.push(tip
+        ? `Total: ${formatMoney(total, currency)} + ${tip}% tip = ${formatMoney(withTip, currency)}`
+        : `Total: ${formatMoney(total, currency)}`);
+      if (people > 1) {
+        const { low, extraPeople } = calculateSplit(total, currency, people, tip);
+        lines.push(extraPeople
+          ? `Split ${people} ways: ${el.splitPerPerson.textContent}`
+          : `Split ${people} ways: ${formatMoney(low, currency)} each`);
+      }
+    }
+
+    const items = ext.items || [];
+    if (items.length) {
+      lines.push("", "Items:");
+      for (const it of items) {
+        const amount = it.total_price ?? it.unit_price;
+        lines.push(`• ${it.qty || 1}× ${it.name}${amount != null ? ` – ${formatMoney(amount, currency)}` : ""}`);
+      }
+    }
     return lines.join("\n");
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Older iOS Safari and non-secure pages: fall back to a hidden textarea.
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      area.setSelectionRange(0, text.length);
+      let ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch {
+        ok = false;
+      }
+      area.remove();
+      return ok;
+    }
+  }
+
+  let copyLabelTimer = null;
+  async function copyBillForFriends() {
+    if (!state.currentScan?.extraction) return;
+    const ok = await copyText(buildShareText(state.currentScan));
+    if (!ok) {
+      showToast("Unable to copy on this browser");
+      return;
+    }
+    el.btnCopyBillLabel.textContent = "Copied!";
+    el.btnCopyBill.classList.add("is-copied");
+    clearTimeout(copyLabelTimer);
+    copyLabelTimer = setTimeout(() => {
+      el.btnCopyBillLabel.textContent = "Copy for friends";
+      el.btnCopyBill.classList.remove("is-copied");
+    }, 2000);
+    showToast("Bill copied. Paste it into your chat");
   }
 
   async function shareCurrentReceipt() {
@@ -746,10 +843,9 @@
       }
     }
 
-    try {
-      await navigator.clipboard.writeText(text);
-      showToast("Receipt summary copied");
-    } catch {
+    if (await copyText(text)) {
+      showToast("Bill copied. Paste it into your chat");
+    } else {
       showToast("Unable to copy on this browser");
     }
   }
@@ -846,7 +942,7 @@
     renderChatMessages();
 
     try {
-      const resp = await fetch("/api/ask", {
+      const resp = await fetch(withModel("/api/ask", scan.model || state.model), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -882,6 +978,51 @@
 
   // -------------------- Initial Bootstrap --------------------
 
+  // -------------------- Model Picker --------------------
+
+  function withModel(path, model) {
+    return model ? `${path}?model=${encodeURIComponent(model)}` : path;
+  }
+
+  function currentModel() {
+    return state.models.find((m) => m.id === state.model) || null;
+  }
+
+  function setupModelPicker(models, defaultModel) {
+    state.models = Array.isArray(models) ? models : [];
+    const usable = state.models.filter((m) => m.available);
+    let saved = null;
+    try { saved = localStorage.getItem(MODEL_KEY); } catch { /* private mode */ }
+    const pick = [saved, defaultModel].find((id) => usable.some((m) => m.id === id));
+    state.model = pick || usable[0]?.id || null;
+    el.modelPicker.hidden = state.models.length < 2;
+    renderModelPicker();
+  }
+
+  function renderModelPicker() {
+    el.modelOptions.innerHTML = "";
+    for (const m of state.models) {
+      const btn = document.createElement("button");
+      const active = m.id === state.model;
+      btn.type = "button";
+      btn.className = `model-option${active ? " is-active" : ""}`;
+      btn.setAttribute("role", "radio");
+      btn.setAttribute("aria-checked", String(active));
+      btn.disabled = !m.available;
+      btn.innerHTML = `
+        <span class="model-option-name">${escapeHtml(m.label)}</span>
+        <span class="model-option-sub">${escapeHtml(m.available ? m.sub : "Offline right now")}</span>
+      `;
+      btn.addEventListener("click", () => {
+        if (state.scanning || !m.available) return;
+        state.model = m.id;
+        try { localStorage.setItem(MODEL_KEY, m.id); } catch { /* private mode */ }
+        renderModelPicker();
+      });
+      el.modelOptions.appendChild(btn);
+    }
+  }
+
   async function loadInitialData() {
     try {
       const [statusRes, samplesRes] = await Promise.all([
@@ -893,6 +1034,7 @@
         if (Array.isArray(statusData.starter_questions) && statusData.starter_questions.length) {
           state.starterQuestions = statusData.starter_questions;
         }
+        setupModelPicker(statusData.models, statusData.default_model);
       }
       if (samplesRes.ok) {
         const samplesData = await samplesRes.json();
@@ -906,7 +1048,7 @@
           btn.dataset.filename = s.filename;
           btn.setAttribute("aria-pressed", "false");
           btn.innerHTML = `
-            <img class="sample-thumb" src="${escapeHtml(s.url)}" alt="${escapeHtml(s.label)}" loading="lazy">
+            <img class="sample-thumb" src="${escapeHtml(s.thumb_url || s.url)}" alt="${escapeHtml(s.label)}" loading="lazy">
             <span class="sample-text">
               <span class="sample-name">${escapeHtml(s.label)}</span>
               <span class="sample-sub">${escapeHtml(s.sub.replace(" · ", ", "))}</span>
@@ -998,6 +1140,9 @@
 
   // Share & Export
   el.btnShareReceipt.addEventListener("click", shareCurrentReceipt);
+  el.btnCopyBill.addEventListener("click", copyBillForFriends);
+  el.btnSendBill.addEventListener("click", shareCurrentReceipt);
+  el.btnSendBill.hidden = typeof navigator.share !== "function";
   el.btnExportCsv.addEventListener("click", exportCurrentCsv);
 
   // Ask form

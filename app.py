@@ -27,6 +27,7 @@ from src.config import (
     get_default_config,
     get_device_display_name,
 )
+from src.image_io import open_oriented_image
 from src.prompts import STARTER_QA_QUESTIONS
 from src.schema import InferenceResult, ReceiptExtraction, VerificationResult
 from src.verifier import verify_receipt
@@ -454,12 +455,12 @@ with left_col:
     )
 
     if uploaded_file is not None:
-        active_image = Image.open(uploaded_file).convert("RGB")
+        active_image = open_oriented_image(uploaded_file)
         active_source_name = uploaded_file.name
     elif selected_sample_label != "None (Use Uploaded File)" and sample_files:
         idx = sample_options.index(selected_sample_label) - 1
         sample_path = sample_files[idx]
-        active_image = Image.open(sample_path).convert("RGB")
+        active_image = open_oriented_image(sample_path)
         active_source_name = sample_path.name
 
     if active_image is not None:
@@ -676,10 +677,13 @@ with right_col:
             records = ext.to_items_records()
             if records:
                 items_df = pd.DataFrame(records)
-                st.dataframe(items_df, width="stretch", hide_index=True)
+                st.dataframe(
+                    items_df.sort_values("Category", kind="stable"), width="stretch", hide_index=True,
+                    column_order=["Category", "Item", "Qty", "Unit Price", "Total Price"],
+                )
             else:
                 st.info("No individual line items were detected on this receipt.")
-                items_df = pd.DataFrame(columns=["Item", "Qty", "Unit Price", "Total Price"])
+                items_df = pd.DataFrame(columns=["Item", "Qty", "Unit Price", "Total Price", "Category"])
 
             # Export Buttons
             json_bytes = json.dumps(ext.model_dump(), indent=2, ensure_ascii=False).encode("utf-8")

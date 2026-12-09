@@ -7,7 +7,7 @@ import re
 from urllib.parse import urlsplit
 
 import httpx
-from PIL import Image
+from PIL import Image, ImageOps
 
 from src.bill_split import SPLIT_HELP, SplitError, interpret_split, parse_command, split_receipts
 from src.schema import ReceiptExtraction
@@ -58,7 +58,7 @@ def download_photo(url: str) -> Image.Image:
     with Image.open(BytesIO(contents)) as image:
         if image.width * image.height > 25_000_000:
             raise ZaloError("The photo resolution is too high.")
-        return image.convert("RGB")
+        return ImageOps.exif_transpose(image).convert("RGB")
 
 
 def private_message(event: dict, allowed_chat_id: str) -> dict:

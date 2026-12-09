@@ -62,7 +62,7 @@ class _StubEngine:
 
 @pytest.fixture()
 def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
-    monkeypatch.setattr(mobile_server, "_get_engine", lambda: _StubEngine())
+    monkeypatch.setattr(mobile_server, "_get_engine", lambda choice="local": _StubEngine())
     mobile_server._scan_cache.clear()
     return TestClient(mobile_server.create_app())
 
@@ -163,6 +163,7 @@ def test_dashboard_adds_metrics_without_rewriting_scan_history(
     events = response.json()
     assert events[0]["scan"] == "older"
     assert events[0]["metrics"] == {}
+    assert events[0]["model"] == ""
     assert events[1]["metrics"] == {"width": 320, "height": 480}
     scan_events = {event["stage"]: event["metrics"] for event in events[2:]}
     assert scan_events["prepared"] == {"width": 320, "height": 480}
@@ -173,6 +174,15 @@ def test_dashboard_adds_metrics_without_rewriting_scan_history(
     }
     assert "private-name" not in response.text
     assert "Highlands Coffee" not in response.text
+    assert {event["model"] for event in events[2:]} == {"local"}
+
+    monkeypatch.setenv("API_KEY", "test-key")
+    assert client.post("/api/scan?model=cloud", files={
+        "image": ("photo.jpg", photo.getvalue(), "image/jpeg"),
+    }).json()["ok"]
+    cloud_events = TestClient(dashboard_app).get("/events").json()[len(events):]
+    assert cloud_events[-1]["stage"] == "finished"
+    assert {event["model"] for event in cloud_events} == {"cloud"}
 
 
 def test_api_model_metrics_report_provider_usage_and_resized_input() -> None:
@@ -198,3 +208,161 @@ def test_api_model_metrics_report_provider_usage_and_resized_input() -> None:
     result = engine.extract(Image.new("RGB", (16, 16)))
     assert "prompt_tokens" not in result.metrics
     assert "completion_tokens" not in result.metrics
+
+
+# ---------------------------------------------------------------------------
+# Model picker: local Qwen2.5-VL (Mac, via relay on Vercel) vs Qwen3-VL Plus API
+# ---------------------------------------------------------------------------
+
+
+def _png_bytes() -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 96), "white").save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def test_scan_uses_the_requested_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    used: list[str] = []
+    monkeypatch.setattr(mobile_server, "_get_engine", lambda choice="local": used.append(choice) or _StubEngine())
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("RECEIPTLENS_RELAY_URL", raising=False)
+    monkeypatch.setenv("API_KEY", "test-key")
+    client = TestClient(mobile_server.create_app())
+
+    status = client.get("/api/status").json()
+    assert [(m["id"], m["available"]) for m in status["models"]] == [("local", True), ("cloud", True)]
+    assert status["default_model"] == "local"
+
+    cloud = client.post("/api/scan?model=cloud", files={"image": ("r.png", _png_bytes(), "image/png")}).json()
+    local = client.post("/api/scan", files={"image": ("r.png", _png_bytes(), "image/png")}).json()
+    assert (cloud["model"], cloud["model_label"]) == ("cloud", "Qwen3-VL Plus")
+    assert local["model"] == "local"
+    client.post("/api/ask?model=cloud", json={"scan_id": cloud["scan_id"], "question": "Total?"})
+    assert used == ["cloud", "local", "cloud"]
+
+
+def test_on_vercel_local_goes_through_relay_and_cloud_runs_here(monkeypatch: pytest.MonkeyPatch) -> None:
+    forwarded: list[str] = []
+
+    async def fake_forward(request):
+        forwarded.append(str(request.url.query))
+        return mobile_server.JSONResponse({"ok": True, "model": "local"})
+
+    monkeypatch.setattr(mobile_server, "cloud_forward", fake_forward)
+    monkeypatch.setattr(mobile_server, "_get_engine", lambda choice="local": _StubEngine())
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.setenv("RECEIPTLENS_RELAY_URL", "https://relay.example.test")
+    monkeypatch.setenv("API_KEY", "test-key")
+    client = TestClient(mobile_server.create_app())
+
+    assert client.get("/api/status").json()["default_model"] == "cloud"
+    assert client.post("/api/scan?model=local", files={"image": ("r.png", _png_bytes(), "image/png")}).json() == {"ok": True, "model": "local"}
+    cloud = client.post("/api/scan?model=cloud", files={"image": ("r.png", _png_bytes(), "image/png")}).json()
+    assert cloud["model"] == "cloud" and forwarded == ["model=local"]
+
+
+def test_unavailable_model_falls_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mobile_server, "_get_engine", lambda choice="local": _StubEngine())
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.delenv("RECEIPTLENS_RELAY_URL", raising=False)
+    monkeypatch.setenv("API_KEY", "test-key")
+    client = TestClient(mobile_server.create_app())
+
+    models = {m["id"]: m["available"] for m in client.get("/api/status").json()["models"]}
+    assert models == {"local": False, "cloud": True}
+    scan = client.post("/api/scan?model=local", files={"image": ("r.png", _png_bytes(), "image/png")}).json()
+    assert scan["model"] == "cloud"
+
+
+def test_relay_keeps_the_model_query() -> None:
+    from mobile_app.relay import target_url
+
+    request = SimpleNamespace(url=SimpleNamespace(path="/api/scan", query="model=local"))
+    assert target_url("https://relay.example.test/", request) == "https://relay.example.test/api/scan?model=local"
+
+
+def test_dashboard_compare_runs_both_models_on_the_same_photo(monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+
+    from mobile_app import dashboard
+
+    seen: list[tuple[str, bytes]] = []
+
+    def scanner(request: httpx.Request) -> httpx.Response:
+        model = request.url.params["model"]
+        seen.append((model, request.content))
+        if model == "cloud":
+            return httpx.Response(503, json={"error": "This model is not available right now."})
+        return httpx.Response(200, json={
+            "ok": True, "model_label": "Qwen2.5-VL 3B", "elapsed_sec": 9.1,
+            "extraction": {"merchant": {"value": "PIPU"}, "total": {"value": "667,000 đ"}, "currency": "VND",
+                           "items": [{"name": "TRÀ ĐÁ", "qty": 2, "total_price": 6000}]},
+            "verification": {"status": "MATCH", "checks": [{"passed": True}, {"passed": False}]},
+            "grounded_image": "data:image/jpeg;base64,AAAA",
+        })
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(dashboard.httpx, "AsyncClient",
+                        lambda **kw: real_client(transport=httpx.MockTransport(scanner), **kw))
+    client = TestClient(dashboard.app)
+    data = client.post("/compare", files={"image": ("r.png", _png_bytes(), "image/png")}).json()
+
+    local, cloud = data["results"]
+    assert sorted(model for model, _ in seen) == ["cloud", "local"]
+    photo = _png_bytes()
+    assert all(photo in body for _, body in seen)        # the same photo went to both
+    assert (local["ok"], local["total"], local["status"], local["checks_passed"], local["checks_total"]) == (
+        True, "667,000 đ", "MATCH", 1, 2)
+    assert local["items"] == [{"name": "TRÀ ĐÁ", "qty": 2, "total_price": 6000}]
+    assert cloud["ok"] is False and "not available" in cloud["error"]
+    assert client.post("/compare", data={}).status_code == 400
+
+
+def test_amount_reread_runs_for_local_model_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    reviewed: list[str] = []
+    mismatch = ReceiptExtraction(
+        currency="VND", items=[LineItem(name="TRÀ ĐÁ", qty=2, total_price=12000)],
+        total=GroundedField(value="6,000"),
+    )
+
+    class Engine(_StubEngine):
+        def extract(self, image):
+            result = super().extract(image)
+            result.extraction = mismatch.model_copy(deep=True)
+            return result
+
+    monkeypatch.setattr(mobile_server, "_get_engine", lambda choice="local": Engine())
+    monkeypatch.setattr(mobile_server, "review_line_amounts",
+                        lambda engine, image, receipt: reviewed.append("x") or receipt)
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("MOBILE_CLOUD_REVIEW", raising=False)
+    monkeypatch.setenv("API_KEY", "test-key")
+    client = TestClient(mobile_server.create_app())
+    files = {"image": ("r.png", _png_bytes(), "image/png")}
+
+    client.post("/api/scan?model=cloud", files=files)
+    assert reviewed == []
+    client.post("/api/scan?model=local", files=files)
+    assert reviewed == ["x"]
+
+
+def test_static_files_and_examples_are_cacheable_at_the_edge(client: TestClient) -> None:
+    for path in ("/", "/static/app.js", "/sw.js", "/api/samples"):
+        assert "s-maxage=86400" in client.get(path).headers["cache-control"], path
+    assert "no-store" in client.get("/api/status").headers.get("cache-control", "no-store") or \
+        "s-maxage" not in client.get("/api/status").headers.get("cache-control", "")
+
+    sample = client.get("/api/samples").json()["samples"][0]
+    thumb = client.get(sample["thumb_url"])
+    full = client.get(f"/api/samples/{sample['filename']}")
+    assert thumb.headers["content-type"] == "image/jpeg" and "max-age=3600" in thumb.headers["cache-control"]
+    assert len(thumb.content) < len(full.content) / 5
+    assert Image.open(io.BytesIO(thumb.content)).width <= 160
+
+
+def test_reply_skips_the_photo_the_phone_already_has(client: TestClient) -> None:
+    files = {"image": ("r.png", _png_bytes(), "image/png")}
+    with_photo = client.post("/api/scan", files=files).json()
+    without = client.post("/api/scan", files=files, data={"client_image": "1"}).json()
+    assert with_photo["original_image"].startswith("data:image/jpeg")
+    assert without["original_image"] is None and without["grounded_image"]

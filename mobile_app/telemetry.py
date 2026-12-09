@@ -37,27 +37,31 @@ def connect(path: str) -> sqlite3.Connection:
         db.execute("""CREATE TABLE IF NOT EXISTS events (
             id INTEGER PRIMARY KEY, scan TEXT NOT NULL, stage TEXT NOT NULL,
             outcome TEXT NOT NULL, observed REAL NOT NULL, elapsed REAL NOT NULL,
-            metrics TEXT NOT NULL DEFAULT '{}'
+            metrics TEXT NOT NULL DEFAULT '{}', model TEXT NOT NULL DEFAULT ''
         )""")
-        if not _has_metrics_column(db):
+        if not {"metrics", "model"} <= _event_columns(db):
             # Existing logs retain their history, even when the dashboard
             # and scanner discover the schema upgrade at the same time.
             with db:
                 db.execute("BEGIN IMMEDIATE")
-                if not _has_metrics_column(db):
+                columns = _event_columns(db)
+                if "metrics" not in columns:
                     db.execute("ALTER TABLE events ADD COLUMN metrics TEXT NOT NULL DEFAULT '{}'")
+                if "model" not in columns:
+                    db.execute("ALTER TABLE events ADD COLUMN model TEXT NOT NULL DEFAULT ''")
     except sqlite3.Error:
         db.close()
         raise
     return db
 
 
-def _has_metrics_column(db: sqlite3.Connection) -> bool:
-    return any(row["name"] == "metrics" for row in db.execute("PRAGMA table_info(events)"))
+def _event_columns(db: sqlite3.Connection) -> set[str]:
+    return {row["name"] for row in db.execute("PRAGMA table_info(events)")}
 
 
 class ScanTrace:
-    def __init__(self) -> None:
+    def __init__(self, model: str = "") -> None:
+        self.model = model if model in ("local", "cloud") else ""
         self.path = os.getenv("RECEIPTLENS_TELEMETRY_DB")
         self.scan = uuid.uuid4().hex[:10] if self.path else ""
         self.start = time.perf_counter()
@@ -68,10 +72,10 @@ class ScanTrace:
         try:
             with closing(connect(self.path)) as db, db:
                 db.execute(
-                    "INSERT INTO events (scan, stage, outcome, observed, elapsed, metrics) VALUES (?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO events (scan, stage, outcome, observed, elapsed, metrics, model) VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (
                         self.scan, stage, outcome, time.time(), round(time.perf_counter() - self.start, 3),
-                        json.dumps(operational_metrics(metrics)),
+                        json.dumps(operational_metrics(metrics)), self.model,
                     ),
                 )
                 if stage == "finished":

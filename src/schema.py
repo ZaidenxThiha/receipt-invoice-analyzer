@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -17,6 +19,13 @@ _LANGUAGE_CURRENCY = {"vi": "VND", "id": "IDR"}
 _NULL_SENTINELS = {"", "null", "none", "n/a", "na", "nil", "unknown", "-"}
 
 
+# "[blurred]", "<unreadable>", "(not visible)": the model saying it cannot read a field.
+_PLACEHOLDER = re.compile(
+    r"[\[(<]\s*(?:blurred|blurry|unreadable|illegible|redacted|hidden|not visible|unknown|n/?a|none)\s*[\])>]",
+    re.IGNORECASE,
+)
+
+
 def _coerce_optional_str(value: Any) -> str | None:
     if value is None:
         return None
@@ -27,7 +36,7 @@ def _coerce_optional_str(value: Any) -> str | None:
             return str(int(value))
         return str(value)
     text = str(value).strip()
-    if text.lower() in _NULL_SENTINELS:
+    if text.lower() in _NULL_SENTINELS or _PLACEHOLDER.fullmatch(text):
         return None
     return text
 
@@ -56,6 +65,54 @@ def _coerce_bbox(value: Any) -> list[int] | None:
 
 def _coerce_optional_float(value: Any) -> float | None:
     return parse_amount(value)
+
+
+# Item rows whose whole name is one of these are summary or payment lines, not purchases.
+_SUMMARY_LABELS = {
+    "tong tien", "tong cong", "tong thanh toan", "thanh tien", "tong", "cong",
+    "total", "grand total", "subtotal", "sub total", "amount due", "balance due",
+    "tax", "vat", "thue", "thue vat", "gst", "ppn", "pb1", "service charge", "phi dich vu",
+    "discount", "giam gia", "chiet khau",
+    "cash", "change", "tien mat", "tien thua", "khach dua", "tra lai", "tien khach dua",
+    "card", "the", "chuyen khoan", "qr", "tunai", "kembali", "kembalian", "debit", "credit",
+}
+
+
+_SUMMARY_PREFIX = (
+    r"^(?:total (?:sales|items?|qty|quantity|amount|due|bayar|belanja|harga)|sub ?total|grand total"
+    r"|tunai|kembali(?:an)?|uang kembali|tong (?:tien|cong|thanh toan)|tien (?:mat|thua|khach dua))\b"
+)
+_TAX_PREFIX = r"^(?:tax|vat|gst|ppn|pb ?1|service|svc|thue|phi dich vu)\b"
+
+
+def _is_summary_label(name: str) -> bool:
+    folded = unicodedata.normalize("NFD", name.casefold().replace("đ", "d"))
+    folded = "".join(ch for ch in folded if unicodedata.category(ch) != "Mn")
+    words = " ".join(re.sub(r"[^\w\s]", " ", folded).split())
+    if words in _SUMMARY_LABELS:
+        return True
+    # "TOTAL SALES", "TOTAL ITEMS", "PB-1 10%", "PPN 11%", "Tunai", "Kembalian": footer lines.
+    return bool(re.match(_SUMMARY_PREFIX, words)) or ("%" in name and re.match(_TAX_PREFIX, words) is not None)
+
+
+def _grounded_from_pair(value: list | tuple) -> "GroundedField":
+    """Compact form ``["printed text", [x1, y1, x2, y2]]`` (bbox optional)."""
+    text = value[0] if value and not isinstance(value[0], (list, tuple)) else None
+    bbox = next((part for part in value if isinstance(part, (list, tuple))), None)
+    return GroundedField(value=text, bbox_2d=bbox)
+
+
+def _item_from_row(row: list | tuple) -> dict[str, Any] | None:
+    """Compact item ``[name, qty, printed amount]``; ``[name, qty, unit, total]`` also accepted."""
+    if not row:
+        return None
+    if len(row) >= 4:
+        return {"name": row[0], "qty": row[1], "unit_price": row[2], "total_price": row[3]}
+    return {
+        "name": row[0],
+        "qty": row[1] if len(row) > 1 else None,
+        "total_price": row[2] if len(row) > 2 else None,
+    }
 
 
 class GroundedField(BaseModel):
@@ -125,6 +182,8 @@ class ReceiptExtraction(BaseModel):
             return GroundedField()
         if isinstance(v, (str, int, float)):
             return GroundedField(value=_coerce_optional_str(v), bbox_2d=None)
+        if isinstance(v, (list, tuple)):
+            return _grounded_from_pair(v)
         return v
 
     @field_validator("discount", mode="before")
@@ -135,6 +194,9 @@ class ReceiptExtraction(BaseModel):
         if isinstance(v, (str, int, float)):
             coerced = _coerce_optional_str(v)
             return GroundedField(value=coerced) if coerced else None
+        if isinstance(v, (list, tuple)):
+            field = _grounded_from_pair(v)
+            return field if field.value or field.bbox_2d else None
         return v
 
     @field_validator("currency", "payment_method", mode="before")
@@ -156,7 +218,8 @@ class ReceiptExtraction(BaseModel):
         if isinstance(v, dict):
             return [v]
         if isinstance(v, list):
-            return [item for item in v if isinstance(item, (dict, LineItem))]
+            rows = [_item_from_row(item) if isinstance(item, (list, tuple)) else item for item in v]
+            return [item for item in rows if isinstance(item, (dict, LineItem))]
         return []
 
     @model_validator(mode="after")
@@ -173,6 +236,7 @@ class ReceiptExtraction(BaseModel):
         elif not guessed and by_language:
             self.currency = by_language
 
+        self.items = [item for item in self.items if not _is_summary_label(item.name)]
         for item in self.items:
             item.unit_price = fix_zero_decimal_number(item.unit_price, self.currency)
             item.total_price = fix_zero_decimal_number(item.total_price, self.currency)

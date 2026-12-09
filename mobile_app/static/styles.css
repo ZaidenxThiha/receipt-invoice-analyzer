@@ -345,6 +345,60 @@ button:is(.btn, .stepper-btn, .send-btn):disabled {
   color: var(--ink-secondary);
 }
 
+.model-picker {
+  display: grid;
+  gap: 6px;
+}
+
+.model-picker-label {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.model-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-subtle);
+}
+
+.model-option {
+  display: grid;
+  gap: 2px;
+  min-height: 48px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-secondary);
+  text-align: left;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.model-option.is-active {
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  box-shadow: var(--shadow-control);
+}
+
+.model-option:disabled {
+  opacity: 0.5;
+}
+
+.model-option-name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.model-option-sub {
+  font-size: var(--text-xs);
+  color: var(--ink-secondary);
+}
+
 .capture-stage {
   display: grid;
   gap: 12px;
@@ -1013,6 +1067,24 @@ button:is(.btn, .stepper-btn, .send-btn):disabled {
   font-size: var(--text-lg);
   font-weight: 700;
   color: var(--accent);
+}
+
+/* Copy / send the split to friends */
+.split-share {
+  display: flex;
+  gap: 8px;
+}
+
+.split-share-btn {
+  flex: 1 1 0;
+  gap: 8px;
+}
+
+.split-share-btn.is-copied,
+.split-share-btn.is-copied:hover:not(:disabled) {
+  background-color: var(--ok);
+  border-color: var(--ok);
+  color: var(--ink-inverse);
 }
 
 /* Action Buttons Grid */

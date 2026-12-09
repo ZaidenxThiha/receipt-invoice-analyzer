@@ -11,36 +11,31 @@ EXTRACTION_SYSTEM_PROMPT = (
     "You always return strictly valid JSON matching the requested schema with no extra commentary."
 )
 
-EXTRACTION_PROMPT_TEMPLATE = """Analyze this receipt or invoice image carefully and extract all structured fields along with tight 2D bounding boxes (`bbox_2d`: `[x1, y1, x2, y2]`) locating each field on the image.
+# Compact answer format: one minified JSON line, items as [name, qty, printed amount],
+# fields as [printed text, bbox]. About a third of the tokens of the earlier
+# pretty-printed object, so generation is roughly 2-3x faster on any hardware.
+# Asking for the printed amount (no unit price) also stops the model from
+# multiplying "x2 6,000" into 12,000.
+EXTRACTION_PROMPT_TEMPLATE = """Read this receipt or invoice image. Reply with ONE line of minified JSON (no line breaks, no markdown) with the keys merchant, date, currency, language, items, subtotal, tax, discount, total, payment_method. Leave out keys the receipt does not print.
 
-Return ONLY a single valid JSON object matching this exact schema (no markdown fences, no explanations):
-{{
-  "merchant": {{"value": "<store or business name, or null>", "bbox_2d": [x1, y1, x2, y2]}},
-  "date": {{"value": "<date/time printed on receipt, or null>", "bbox_2d": [x1, y1, x2, y2]}},
-  "currency": "<ISO currency code e.g. USD, VND, IDR, EUR, or null>",
-  "items": [
-    {{
-      "name": "<item description>",
-      "qty": <number or null>,
-      "unit_price": <number or null>,
-      "total_price": <number or null>
-    }}
-  ],
-  "subtotal": {{"value": "<printed subtotal amount string, or null>", "bbox_2d": [x1, y1, x2, y2]}},
-  "tax": {{"value": "<printed tax/VAT/PB1/PPN amount string, or null>", "bbox_2d": [x1, y1, x2, y2]}},
-  "discount": {{"value": "<printed discount amount string, or null>", "bbox_2d": [x1, y1, x2, y2]}},
-  "total": {{"value": "<printed final grand total amount string, or null>", "bbox_2d": [x1, y1, x2, y2]}},
-  "payment_method": "<Cash, Card, QR, MoMo, etc., or null>",
-  "language": "<ISO 639-1 language code: en, vi, id, etc.>"
-}}
+Example answer for a DIFFERENT receipt. Copy its format only, never its values: every value must come from this image.
+{{"merchant":["PHỞ HÀ NỘI",[120,40,480,82]],"date":["12/05/2026 19:20",[60,130,330,158]],"currency":"VND","language":"vi","items":[["PHỞ BÒ TÁI",2,"90,000"],["TRÀ ĐÁ",2,"6,000"],["QUẨY",1,"5,000"]],"subtotal":["101,000",[400,610,560,640]],"total":["101,000 đ",[380,660,560,694]],"payment_method":"Cash"}}
 
-Strict Rules:
-1. Extract every purchased line item in `items` in order from top to bottom. Use exactly one item per physically printed purchase row. Keep repeated product names on separate rows and read each row’s own amount. Place printed x2 or ×2 in qty, not in name. Exclude summary and payment rows. On narrow receipts an amount is often printed half a line below its item name: pair amounts with names strictly in order, so the Nth amount in the right column belongs to the Nth item row.
-2. For numeric fields inside `items` (`qty`, `unit_price`, `total_price`), output plain JSON numbers without currency symbols or thousands separators (e.g., `45000` for `45.000đ` or `Rp 45.000`, `12.5` for `$12.50`). When a receipt shows a single rightmost amount column (`AMOUNT` / `THÀNH TIỀN`), that printed number is ALREADY `total_price` for the line — do NOT multiply it by `qty` again (set `unit_price` to `total_price / qty` or `null`).
-3. For `subtotal.value`, `tax.value`, `discount.value`, and `total.value`, transcribe the exact printed amount string from the receipt. If a field is NOT explicitly printed on the receipt (or is blurred/unreadable), set BOTH `"value": null` and `"bbox_2d": null`. Do NOT copy `total` into `subtotal` if no separate subtotal line is printed, and do NOT guess blurred store names or dates.
-4. MANDATORY GROUNDING: For EVERY non-null grounded field (`merchant`, `date`, `subtotal`, `tax`, `discount`, and especially `total`), you MUST include `"bbox_2d": [x1, y1, x2, y2]` tightly enclosing the printed text/number on the receipt.{coord_hint}
-5. Vietnamese: the right-hand Thành tiền column contains final per-row amounts. A separate Thành tiền summary immediately above Tổng tiền is the subtotal. Tổng tiền, Tổng cộng and Tổng thanh toán are grand total labels. Treat only explicit tax lines (Thuế, VAT, GST, PB1, PPN) as tax. Never use a subtotal, grand total, or transfer amount as tax. If no tax line is visible, set tax.value and tax.bbox_2d to null. Detect the receipt language.
-6. Output ONLY valid JSON."""
+Rules:
+1. items: one ["name", qty, "amount"] per printed purchase row, top to bottom. qty is a plain number: the printed quantity (x2 or ×2 gives 2, otherwise 1); write the name without the x2. amount is copied exactly as printed in the right-hand amount column. It is already the row total: never multiply it by qty. Keep repeated rows separate, but list each printed row once. On narrow receipts an amount is often printed half a line below its name: the Nth amount belongs to the Nth item row. Never put summary, tax or payment lines (Tổng tiền, Thành tiền:, Subtotal, Total, Total items, Tax, PB1, PPN, Service, Cash, Change, Tunai, Kembali) in items.
+2. merchant, date, subtotal, tax, discount, total: ["text exactly as printed", [x1,y1,x2,y2]] with a tight box around that text.{coord_hint} merchant is the store or brand name only, never a document title such as PHIẾU TẠM TÍNH, HÓA ĐƠN, HÓA ĐƠN BÁN HÀNG, PHIẾU THANH TOÁN, RECEIPT, INVOICE or STRUK. Box the amount itself for subtotal, tax, discount and total, not its label. Leave out any of these keys that the receipt does not print or that is unreadable. Never copy total into subtotal and never guess.
+3. Vietnamese: the Thành tiền column holds per-row amounts. A Thành tiền summary just above Tổng tiền is the subtotal. Tổng tiền, Tổng cộng and Tổng thanh toán are the total. Only Thuế, VAT, GST, PB1 or PPN lines are tax.
+4. Output only the JSON line."""
+
+
+# Values that appear only in the prompt's example. A small model sometimes copies
+# them; a field whose whole value equals one of these is discarded after parsing.
+EXAMPLE_ONLY_VALUES = {
+    "merchant": {"PHỞ HÀ NỘI"},
+    "date": {"12/05/2026 19:20"},
+    "subtotal": {"101,000"},
+    "total": {"101,000 đ"},
+}
 
 
 def build_extraction_prompt(

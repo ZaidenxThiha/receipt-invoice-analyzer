@@ -24,6 +24,10 @@ DEFAULT_API_MODEL_NAME = "qwen2.5-vl-7b-instruct"
 GWAI_MESSAGES_URL = "https://1gw.gwai.cloud/v1/messages"
 GWAI_MODEL_NAME = "deepseek-v4.1-flash-1017"
 
+# Seconds to wait for one model reply. A serverless GPU's first scan after idle
+# includes a cold start, so this stays just under Vercel's 180 s maxDuration.
+DEFAULT_REQUEST_TIMEOUT = 170.0
+
 DEFAULT_MIN_PIXELS = 256 * 28 * 28   # 200,704 px
 DEFAULT_MAX_PIXELS = 1024 * 28 * 28  # 802,816 px (safe for 16GB unified memory / T4 GPU)
 
@@ -92,7 +96,9 @@ class AppConfig:
     api_key: str = ""
     api_model_name: str = DEFAULT_API_MODEL_NAME
     device: DeviceType = "cpu"
-    request_timeout: float = 120.0
+    request_timeout: float = DEFAULT_REQUEST_TIMEOUT
+    # Box coordinates the API model returns: "auto" picks 0-1000 for Qwen3-VL, pixels otherwise.
+    api_coord_space: str = "auto"
 
 
 def get_default_config() -> AppConfig:
@@ -107,4 +113,6 @@ def get_default_config() -> AppConfig:
         api_key=os.getenv("API_KEY", ""),
         api_model_name=os.getenv("MODEL_NAME", DEFAULT_API_MODEL_NAME),
         device=detect_device(),
+        request_timeout=float(os.getenv("REQUEST_TIMEOUT", str(DEFAULT_REQUEST_TIMEOUT))),
+        api_coord_space=os.getenv("API_COORD_SPACE", "auto").strip().lower() or "auto",
     )

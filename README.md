@@ -95,9 +95,29 @@ streamlit run app.py
 - **Local Mode (`Local Qwen2.5-VL-3B`)**: Select **Local Qwen2.5-VL-3B** in the sidebar. On first run, `Qwen/Qwen2.5-VL-3B-Instruct` is downloaded from Hugging Face and automatically loaded onto `MPS` (Apple Silicon), `CUDA`, or `CPU`.
 - **API Mode (`API Mode`)**: Select **API Mode** in the sidebar, enter your OpenAI-compatible `API Base URL`, `API Key`, and `Model Name` (or pre-fill via `.env`), and analyze receipts in real time.
 
+### Live model comparison dashboard
+
+Start the Mac scanner and dashboard in separate terminals from the repository root. Both processes must use the same telemetry database path.
+
+```bash
+# Terminal 1. Start Ollama first, with qwen2.5vl:3b downloaded.
+RECEIPTLENS_TELEMETRY_DB="$PWD/receiptlens-live.sqlite3" \
+  python -m mobile_app.server --host 127.0.0.1 --port 8000 --backend api
+
+# Terminal 2. Open the dashboard at http://127.0.0.1:8002/
+RECEIPTLENS_TELEMETRY_DB="$PWD/receiptlens-live.sqlite3" \
+  python -m uvicorn mobile_app.dashboard:app --host 127.0.0.1 --port 8002
+```
+
+The dashboard shows the Qwen image-to-JSON pipeline, live scan events, and per-model timings and bill-check outcomes. Use **Compare both models** to scan the same input with the Mac model and the configured hosted model. Hosted comparison sends that receipt to the configured provider and may incur an API charge. A bill match measures arithmetic consistency. Use labeled receipts to measure extraction accuracy.
+
 ### Deploy ReceiptLens on Vercel
 
-Create a separate Vercel project for ReceiptLens. The repository's Vercel entry point is `mobile_app.server:app`. In the project's production environment variables, add `GWAI_API_KEY` for the default hosted model. For a different OpenAI-compatible provider, set `MOBILE_BACKEND=api` and configure `API_BASE_URL`, `MODEL_NAME`, and `API_KEY` in Vercel. The credentials are read by the server.
+The [public ReceiptLens app](https://receiptlens-coral.vercel.app/) can send requests to the Mac model through an authenticated HTTPS relay. Set `RECEIPTLENS_RELAY_URL` and `RECEIPTLENS_RELAY_TOKEN` in Vercel Production, and configure the same token on the Mac relay. Keep Ollama, the scanner, relay, and tunnel running during testing. If a temporary tunnel address changes, update the production relay URL and redeploy.
+
+For direct hosted inference, set `API_BASE_URL`, `MODEL_NAME`, and `API_KEY` in Vercel Production. Alibaba Cloud users can also set `DASHSCOPE_API_KEY`. Set `MOBILE_DEFAULT_MODEL=local` to prefer the Mac route when both options are configured. Direct cloud scans on Vercel are outside the Mac dashboard’s local event history.
+
+See the [project handoff](handoff.md) for the free Colab comparison using the public Qwen2.5-VL-3B and LLaVA-NeXT checkpoints, and the [receipt recovery case study](receipt-recovery-report.md) for report and slide notes.
 
 ### Deploy on Streamlit Community Cloud
 

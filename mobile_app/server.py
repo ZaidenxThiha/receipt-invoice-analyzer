@@ -14,6 +14,7 @@ import socket
 import threading
 import uuid
 from collections import OrderedDict
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,7 @@ import anyio
 import uvicorn
 from PIL import Image
 from starlette.applications import Starlette
+from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
@@ -67,8 +69,20 @@ CUSTOMER_STARTER_QUESTIONS: list[str] = [
 _SERVER_BACKEND = os.getenv("MOBILE_BACKEND", "api" if os.getenv("VERCEL") else "local").strip().lower()
 _SERVER_RESOLUTION = os.getenv("MOBILE_RESOLUTION", "Balanced (1024 tokens)").strip()
 
+# Two models the customer can pick between on the scan screen.
+#   local: Qwen2.5-VL-3B on the Mac (Ollama). On Vercel it is reached through the relay.
+#   cloud: the API model in API_BASE_URL / MODEL_NAME (Qwen3-VL-Plus on Alibaba Cloud).
+MODEL_CHOICES: dict[str, dict[str, str]] = {
+    "local": {"label": "Qwen2.5-VL 3B", "sub": "On our Mac · free"},
+    "cloud": {"label": "Qwen3-VL Plus", "sub": "Alibaba Cloud · fastest"},
+}
+# The amount-column re-read fixes row misalignment from the 3B model. It costs a second
+# model call, so the cloud model skips it unless MOBILE_CLOUD_REVIEW=1.
+_LOCAL_API_BASE_URL = os.getenv("LOCAL_API_BASE_URL", "http://127.0.0.1:11434/v1").strip()
+_LOCAL_MODEL_NAME = os.getenv("LOCAL_MODEL_NAME", "qwen2.5vl:3b").strip()
+
 _engine_lock = threading.Lock()
-_cached_engine: VLMEngine | None = None
+_engines: dict[str, VLMEngine] = {}
 
 _MAX_SCAN_CACHE = 24
 _MAX_UPLOAD_BYTES = 4_000_000
@@ -107,25 +121,66 @@ def _inference_key() -> str:
     return (os.getenv("API_KEY") or os.getenv("DASHSCOPE_API_KEY") or "").strip()
 
 
-def _get_engine() -> VLMEngine:
-    global _cached_engine
+def _relay_configured() -> bool:
+    return bool(os.getenv("RECEIPTLENS_RELAY_URL", "").strip())
+
+
+def _model_available(choice: str) -> bool:
+    if choice == "local":
+        # On Vercel the Mac model is only reachable through the relay.
+        return _relay_configured() or not os.getenv("VERCEL")
+    if choice == "cloud":
+        return bool(_inference_key())
+    return False
+
+
+def _default_model() -> str:
+    wanted = os.getenv("MOBILE_DEFAULT_MODEL", "").strip().lower()
+    if wanted in MODEL_CHOICES and _model_available(wanted):
+        return wanted
+    # The Mac answers relayed requests that carry no choice, so off Vercel prefer the Mac model.
+    order = ("cloud", "local") if os.getenv("VERCEL") else ("local", "cloud")
+    return next((choice for choice in order if _model_available(choice)), order[0])
+
+
+def _requested_model(request: Request) -> str:
+    choice = request.query_params.get("model", "").strip().lower()
+    if choice in MODEL_CHOICES and _model_available(choice):
+        return choice
+    return _default_model()
+
+
+def _models_payload() -> list[dict[str, Any]]:
+    return [
+        {"id": key, **meta, "available": _model_available(key)}
+        for key, meta in MODEL_CHOICES.items()
+    ]
+
+
+def _get_engine(choice: str = "local") -> VLMEngine:
     with _engine_lock:
-        if _cached_engine is None:
+        if choice not in _engines:
             cfg = get_default_config()
-            if _SERVER_BACKEND in {"api", "gwai"}:
-                cfg.api_key = _inference_key()
-            if _SERVER_BACKEND == "local":
-                min_px, max_px = RESOLUTION_PRESETS.get(
+            if choice == "local" and _SERVER_BACKEND == "local":
+                backend = "local"
+                cfg.min_pixels, cfg.max_pixels = RESOLUTION_PRESETS.get(
                     _SERVER_RESOLUTION,
                     (cfg.min_pixels, cfg.max_pixels),
                 )
-                cfg.min_pixels = min_px
-                cfg.max_pixels = max_px
-            engine = VLMEngine(backend=_SERVER_BACKEND, config=cfg)  # type: ignore[arg-type]
-            if _SERVER_BACKEND == "local":
+            elif choice == "local":
+                backend = "api"
+                cfg.api_base_url = _LOCAL_API_BASE_URL
+                cfg.api_model_name = _LOCAL_MODEL_NAME
+                cfg.api_key = ""
+                cfg.api_coord_space = "pixel"
+            else:
+                backend = "gwai" if _SERVER_BACKEND == "gwai" else "api"
+                cfg.api_key = _inference_key()
+            engine = VLMEngine(backend=backend, config=cfg)  # type: ignore[arg-type]
+            if backend == "local":
                 engine.warmup()
-            _cached_engine = engine
-        return _cached_engine
+            _engines[choice] = engine
+        return _engines[choice]
 
 
 def _store_scan(scan_id: str, image: Image.Image, extraction: dict[str, Any] | None) -> None:
@@ -150,7 +205,8 @@ def _list_examples() -> list[dict[str, str]]:
                 "filename": path.name,
                 "label": label,
                 "sub": sub,
-                "url": f"/api/samples/{path.name}",
+                "url": f"/api/samples/{path.name}?w={SAMPLE_PREVIEW_WIDTH}",
+                "thumb_url": f"/api/samples/{path.name}?w={SAMPLE_THUMB_WIDTH}",
             }
         )
     return items
@@ -180,14 +236,14 @@ async def service_worker_file(_request: Request) -> FileResponse:
     )
 
 
-async def api_status(request: Request) -> Response:
-    relayed = await cloud_forward(request)
-    if relayed is not None:
-        return relayed
+async def api_status(_request: Request) -> Response:
+    models = _models_payload()
     return JSONResponse(
         {
-            "ready": not os.getenv("VERCEL") or bool(_inference_key()),
-            "warm": _cached_engine is not None,
+            "ready": any(model["available"] for model in models),
+            "warm": bool(_engines),
+            "models": models,
+            "default_model": _default_model(),
             "starter_questions": CUSTOMER_STARTER_QUESTIONS,
         }
     )
@@ -197,20 +253,38 @@ async def api_samples(_request: Request) -> JSONResponse:
     return JSONResponse({"samples": _list_examples()})
 
 
-async def api_sample_file(request: Request) -> FileResponse | JSONResponse:
+@lru_cache(maxsize=32)
+def _sample_preview(path: str, width: int) -> bytes:
+    """A small JPEG of an example receipt; the full file is only needed for scanning."""
+    image = open_oriented_image(path)
+    if image.width > width:
+        image = image.resize((width, max(1, round(image.height * width / image.width))), Image.LANCZOS)
+    buf = io.BytesIO()
+    image.save(buf, format="JPEG", quality=80, optimize=True, progressive=True)
+    return buf.getvalue()
+
+
+async def api_sample_file(request: Request) -> Response:
     safe_name = Path(request.path_params["filename"]).name
     target = (REAL_SAMPLES_DIR / safe_name).resolve()
     if not target.exists() or target.parent != REAL_SAMPLES_DIR.resolve():
         return JSONResponse({"error": "Receipt example not found."}, status_code=404)
+    width = request.query_params.get("w", "")
+    if width.isdigit():
+        size = min(max(int(width), 120), 1200)
+        data = await anyio.to_thread.run_sync(_sample_preview, str(target), size)
+        return Response(data, media_type="image/jpeg")
     return FileResponse(target)
 
 
 async def api_scan(request: Request) -> Response:
     """Scan a customer receipt photo and return itemized data, bill verification, and highlighted image."""
-    relayed = await cloud_forward(request)
-    if relayed is not None:
-        return relayed
-    trace = ScanTrace()
+    choice = _requested_model(request)
+    if choice == "local":
+        relayed = await cloud_forward(request)
+        if relayed is not None:
+            return relayed
+    trace = ScanTrace(choice)
     trace.event("received")
 
     def rejected(message: str, status_code: int) -> JSONResponse:
@@ -227,6 +301,8 @@ async def api_scan(request: Request) -> Response:
 
     upload = form.get("image")
     sample_name = str(form.get("sample_name", "") or "").strip()
+    # The phone already holds the photo it uploaded, so it can skip ~300 KB in the reply.
+    client_has_photo = str(form.get("client_image", "") or "") == "1"
 
     if upload is not None and hasattr(upload, "read"):
         try:
@@ -253,13 +329,13 @@ async def api_scan(request: Request) -> Response:
     if image is None:
         return rejected("Please take a photo or choose a receipt first.", 400)
 
-    if os.getenv("VERCEL") and not _inference_key():
-        return rejected("Receipt scanning is temporarily unavailable.", 503)
+    if not _model_available(choice):
+        return rejected("This model is not available right now. Choose the other model.", 503)
 
     trace.event("prepared", width=image.width, height=image.height)
 
     def _run_scan() -> dict[str, Any]:
-        engine = _get_engine()
+        engine = _get_engine(choice)
         trace.event("inference")
         result = engine.extract(image)
         trace.event("extracted", "readable" if result.extraction else "unreadable", **result.metrics)
@@ -270,6 +346,7 @@ async def api_scan(request: Request) -> Response:
             verification and verification.status == "MISMATCH" and result.extraction
             and result.extraction.currency == "VND"
             and result.extraction.items
+            and (choice == "local" or os.getenv("MOBILE_CLOUD_REVIEW") == "1")
         ):
             trace.event("review")
             reviewed = review_line_amounts(engine, image, result.extraction)
@@ -294,7 +371,7 @@ async def api_scan(request: Request) -> Response:
                 coord_space="pixel",
                 show_values=True,
             )
-            grounded_data_url = _pil_to_data_url(grounded_img, max_side=1100, quality=88)
+            grounded_data_url = _pil_to_data_url(grounded_img, max_side=1000, quality=82)
             legend = get_field_legend(result.extraction)
             grounded_count = count_grounded_fields(result.extraction)
 
@@ -323,6 +400,8 @@ async def api_scan(request: Request) -> Response:
         return {
             "scan_id": scan_id,
             "source_name": source_name,
+            "model": choice,
+            "model_label": MODEL_CHOICES[choice]["label"],
             "ok": result.json_valid and ext_dict is not None,
             "error": None if result.json_valid else "We could not read this receipt clearly. Try taking a brighter, straighter photo.",
             "elapsed_sec": result.elapsed_sec,
@@ -331,7 +410,8 @@ async def api_scan(request: Request) -> Response:
             "verification": verification.model_dump() if verification else None,
             "grounded_count": grounded_count,
             "legend": legend,
-            "original_image": _pil_to_data_url(image, max_side=1100, quality=86),
+            "original_image": None if client_has_photo and upload is not None
+            else _pil_to_data_url(image, max_side=1000, quality=84),
             "thumbnail": _pil_to_data_url(image, max_side=240, quality=76),
             "grounded_image": grounded_data_url,
         }
@@ -351,9 +431,11 @@ async def api_scan(request: Request) -> Response:
 
 async def api_ask(request: Request) -> Response:
     """Answer a customer follow-up question about their scanned receipt."""
-    relayed = await cloud_forward(request)
-    if relayed is not None:
-        return relayed
+    choice = _requested_model(request)
+    if choice == "local":
+        relayed = await cloud_forward(request)
+        if relayed is not None:
+            return relayed
     try:
         body = await request.json()
     except Exception:
@@ -386,11 +468,11 @@ async def api_ask(request: Request) -> Response:
             status_code=404,
         )
 
-    if os.getenv("VERCEL") and not _inference_key():
-        return JSONResponse({"error": "Receipt questions are temporarily unavailable."}, status_code=503)
+    if not _model_available(choice):
+        return JSONResponse({"error": "This model is not available right now."}, status_code=503)
 
     def _run_ask() -> dict[str, Any]:
-        engine = _get_engine()
+        engine = _get_engine(choice)
         ext_obj = (
             ReceiptExtraction.model_validate(extraction_dict)
             if isinstance(extraction_dict, dict)
@@ -416,6 +498,31 @@ async def api_ask(request: Request) -> Response:
 # ---------------------------------------------------------------------------
 
 
+SAMPLE_PREVIEW_WIDTH = 720
+SAMPLE_THUMB_WIDTH = 160
+
+# Vercel's CDN caches a function response that sets s-maxage, and every deploy starts
+# with an empty cache, so these files are served from the edge instead of Python.
+_EDGE_CACHE = "public, max-age=0, s-maxage=86400, stale-while-revalidate=604800"
+_BROWSER_AND_EDGE_CACHE = "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
+
+
+def _cache_policy(path: str) -> str | None:
+    if path.startswith("/api/samples/"):
+        return _BROWSER_AND_EDGE_CACHE      # example images never change within a deploy
+    if path in ("/", "/sw.js", "/manifest.webmanifest", "/api/samples") or path.startswith("/static/"):
+        return _EDGE_CACHE                  # browsers revalidate, so a new deploy shows at once
+    return None
+
+
+async def _add_cache_headers(request: Request, call_next):
+    response = await call_next(request)
+    policy = _cache_policy(request.url.path)
+    if request.method == "GET" and response.status_code == 200 and policy:
+        response.headers["Cache-Control"] = policy
+    return response
+
+
 def create_app() -> Starlette:
     routes = [
         Route("/", index_page, methods=["GET"]),
@@ -429,6 +536,7 @@ def create_app() -> Starlette:
         Mount("/static", app=StaticFiles(directory=str(STATIC_DIR)), name="static"),
     ]
     app = Starlette(debug=False, routes=routes)
+    app.add_middleware(BaseHTTPMiddleware, dispatch=_add_cache_headers)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
@@ -466,7 +574,7 @@ def main() -> None:
 
     if args.preload and _SERVER_BACKEND == "local":
         print("Warming up local Qwen2.5-VL model on", get_device_display_name(detect_device()), "...", flush=True)
-        _get_engine()
+        _get_engine("local")
         print("Model is warm and ready for instant phone scans.", flush=True)
 
     lan_ip = _get_lan_ip()

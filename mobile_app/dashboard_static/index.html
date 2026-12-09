@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ReceiptLens model dashboard</title>
-  <link rel="stylesheet" href="/assets/dashboard.css">
-  <script src="/assets/dashboard.js" defer></script>
+  <link rel="stylesheet" href="/assets/dashboard.css?v=4">
+  <script src="/assets/dashboard.js?v=4" defer></script>
 </head>
 <body>
   <main>
@@ -120,6 +120,81 @@
         <ol id="outcomes" class="bars" aria-label="Verification outcome counts"></ol>
       </section>
     </div>
+    <section class="log compare" aria-labelledby="compare-title">
+      <div class="section-head">
+        <div>
+          <h2 id="compare-title">Compare both models</h2>
+          <p class="chart-note">Scan the same receipt with Qwen2.5-VL 3B on this Mac and Qwen3-VL Plus over the API. Both runs are added to the logs below.</p>
+        </div>
+      </div>
+      <form class="compare-form" id="compare-form">
+        <label>Receipt photo
+          <input type="file" id="compare-photo" accept="image/jpeg,image/png,image/webp">
+        </label>
+        <label>or an example
+          <select id="compare-sample"><option value="">Choose an example</option></select>
+        </label>
+        <button type="submit" class="compare-run" id="compare-run">Run both models</button>
+      </form>
+      <p class="chart-note" id="compare-status" role="status"></p>
+      <p class="compare-verdict" id="compare-verdict" hidden></p>
+      <div class="compare-grid" id="compare-results" hidden></div>
+    </section>
+
+    <section class="log" aria-labelledby="comparison-title">
+      <div class="section-head">
+        <div>
+          <h2 id="comparison-title">Model comparison</h2>
+          <p class="chart-note">Qwen2.5-VL 3B on this Mac against Qwen3-VL Plus over the API, from every scan this Mac's scanner recorded.</p>
+        </div>
+      </div>
+      <div class="model-cards" id="model-cards"></div>
+
+      <h3 class="subheading">Computer-vision results, head to head</h3>
+      <p class="chart-note">Key fields: merchant, date, subtotal, tax, total. Highlighted: fields the model also located with a bounding box. Bill checks: line items, subtotal, tax and total agree. The better value in each pair is marked.</p>
+      <div class="h2h" id="head-to-head"></div>
+      <p id="head-to-head-empty" class="chart-note">Scan a receipt with each model to compare them.</p>
+
+      <div class="chart-grid">
+        <div>
+          <h3>Where the time goes</h3>
+          <p class="chart-note">Median time in each measured stage, per model.</p>
+          <ol id="phase-chart" class="stack-chart" aria-label="Median stage durations by model"></ol>
+          <ul id="phase-legend" class="legend" aria-label="Stages"></ul>
+          <p id="phase-chart-empty" class="chart-note">Scan a receipt with each model to fill this chart.</p>
+        </div>
+        <div>
+          <h3>Scan time, recent scans</h3>
+          <p class="chart-note">Oldest on the left. Each bar is one completed scan.</p>
+          <ol id="time-chart" class="time-chart" aria-label="Recent scan durations by model"></ol>
+          <ul id="time-legend" class="legend" aria-label="Models"></ul>
+          <p id="time-chart-empty" class="chart-note">No completed scans yet.</p>
+        </div>
+      </div>
+      <details class="all-numbers">
+        <summary>All numbers</summary>
+        <div class="comparison-table" tabindex="0" role="region" aria-label="Model comparison results">
+          <table>
+            <thead><tr><th scope="col">Model</th><th scope="col">Scans</th><th scope="col">Median scan time</th><th scope="col">Median model pass</th><th scope="col">Image seen by model</th><th scope="col">Key fields found</th><th scope="col">Fields highlighted</th><th scope="col">Line items read</th><th scope="col">Bill checks passed</th><th scope="col">Bills matched</th><th scope="col">Unreadable or failed</th></tr></thead>
+            <tbody id="model-comparison"></tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+
+    <section class="log" aria-labelledby="scan-log-title">
+      <div class="section-head">
+        <div><h2 id="scan-log-title">Scan comparison log</h2><p class="chart-note">One row per finished scan, newest first.</p></div>
+        <span class="log-count" id="scan-log-count">0 scans</span>
+      </div>
+      <div class="comparison-table" tabindex="0" role="region" aria-label="Scan comparison log">
+        <table>
+          <thead><tr><th scope="col">Time</th><th scope="col">Scan</th><th scope="col">Model</th><th scope="col">Scan time</th><th scope="col">Model pass</th><th scope="col">Image seen by model</th><th scope="col">Key fields</th><th scope="col">Highlighted</th><th scope="col">Line items</th><th scope="col">Bill checks</th><th scope="col">Bill</th></tr></thead>
+          <tbody id="scan-log"></tbody>
+        </table>
+      </div>
+      <p id="scan-log-empty" class="chart-note">No finished scans yet.</p>
+    </section>
     <section class="log" aria-labelledby="log-title">
       <div class="section-head">
         <div><h2 id="log-title">Live event log</h2><p class="chart-note" id="log-scope">Latest events across all scans.</p></div>

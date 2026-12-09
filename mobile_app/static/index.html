@@ -49,11 +49,16 @@
           <p class="scan-lead">Read items, check totals, and split the bill.</p>
         </div>
 
+        <div class="model-picker" id="modelPicker" hidden>
+          <p class="model-picker-label" id="modelPickerLabel">Model</p>
+          <div class="model-options" id="modelOptions" role="radiogroup" aria-labelledby="modelPickerLabel"></div>
+        </div>
+
         <div class="capture-stage">
           <div class="viewfinder" id="viewfinder">
             <div id="viewfinderEmpty">
               <div class="sample-paper">
-                <img src="/api/samples/01_vn_highlands_coffee.png" alt="" width="640" height="960">
+                <img src="/api/samples/01_vn_highlands_coffee.png?w=720" alt="" width="640" height="960">
               </div>
               <div class="viewfinder-guide">
                 <p class="viewfinder-title">Fit the whole receipt in the photo.</p>
@@ -61,7 +66,7 @@
               </div>
             </div>
 
-            <img id="previewImage" src="/api/samples/01_vn_highlands_coffee.png" class="preview-img" alt="Selected receipt preview" hidden>
+            <img id="previewImage" src="/api/samples/01_vn_highlands_coffee.png?w=720" class="preview-img" alt="Selected receipt preview" hidden>
 
             <div class="scan-overlay" id="scanOverlay" hidden>
               <div class="scan-laser" aria-hidden="true"></div>
@@ -167,7 +172,7 @@
               </div>
             </div>
             <button type="button" class="result-photo-btn" id="btnOpenLightbox" aria-label="View full-screen receipt photo">
-              <img id="resPhoto" src="/api/samples/01_vn_highlands_coffee.png" class="result-photo" alt="Scanned receipt">
+              <img id="resPhoto" src="/api/samples/01_vn_highlands_coffee.png?w=720" class="result-photo" alt="Scanned receipt">
               <span class="zoom-hint">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="11" cy="11" r="8"></circle>
@@ -212,6 +217,22 @@
               <div class="split-output">
                 <span class="split-output-label" id="splitOutputLabel">Each person pays</span>
                 <span class="split-output-val tabular" id="splitPerPerson" aria-live="polite"></span>
+              </div>
+              <div class="split-share">
+                <button type="button" class="btn btn-primary btn-sm split-share-btn" id="btnCopyBill">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="9" y="9" width="12" height="12" rx="2"></rect>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                  </svg>
+                  <span id="btnCopyBillLabel">Copy for friends</span>
+                </button>
+                <button type="button" class="btn btn-soft btn-sm split-share-btn" id="btnSendBill" hidden>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="22" y1="2" x2="11" y2="13"></line>
+                    <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                  </svg>
+                  <span>Send</span>
+                </button>
               </div>
             </div>
           </article>
@@ -261,7 +282,7 @@
 
         <div id="askActive" class="ask-active" hidden>
           <div class="chat-context-bar">
-            <img id="askThumb" src="/api/samples/01_vn_highlands_coffee.png" class="chat-context-thumb" alt="Active receipt thumbnail">
+            <img id="askThumb" src="/api/samples/01_vn_highlands_coffee.png?w=720" class="chat-context-thumb" alt="Active receipt thumbnail">
             <div class="chat-context-info">
               <p class="chat-context-title" id="askMerchant"></p>
               <p class="chat-context-sub tabular" id="askSub"></p>
@@ -370,7 +391,7 @@
         </button>
       </div>
       <div class="lightbox-img-wrap">
-        <img id="lightboxImg" src="/api/samples/01_vn_highlands_coffee.png" class="lightbox-img" alt="Zoomed receipt">
+        <img id="lightboxImg" src="/api/samples/01_vn_highlands_coffee.png?w=720" class="lightbox-img" alt="Zoomed receipt">
       </div>
     </div>
   </dialog>

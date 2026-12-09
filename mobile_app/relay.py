@@ -16,6 +16,12 @@ MAC_APP = "http://127.0.0.1:8000"
 capacity = anyio.CapacityLimiter(1)
 
 
+def target_url(base_url: str, request: Request) -> str:
+    """Same path and query (the query carries the customer's model choice)."""
+    query = f"?{request.url.query}" if request.url.query else ""
+    return f"{base_url.rstrip('/')}{request.url.path}{query}"
+
+
 async def forward(request: Request, base_url: str, headers: dict[str, str]) -> Response:
     payload = bytearray()
     if request.method == "POST":
@@ -25,10 +31,10 @@ async def forward(request: Request, base_url: str, headers: dict[str, str]) -> R
             payload.extend(chunk)
         headers["Content-Type"] = request.headers.get("content-type", "application/octet-stream")
     try:
-        timeout = httpx.Timeout(125, connect=5) if request.method == "POST" else httpx.Timeout(5)
+        timeout = httpx.Timeout(175, connect=5) if request.method == "POST" else httpx.Timeout(5)
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
             response = await client.request(
-                request.method, f"{base_url.rstrip('/')}{request.url.path}",
+                request.method, target_url(base_url, request),
                 headers=headers, content=bytes(payload),
             )
     except httpx.RequestError:
