@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReceiptLens model dashboard</title>
+  <link rel="stylesheet" href="/assets/dashboard.css">
+  <script src="/assets/dashboard.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="masthead">
+      <div>
+        <h1>ReceiptLens model dashboard</h1>
+        <p>Follow a receipt from pixels to verified fields.</p>
+      </div>
+      <p id="connection" class="connection" role="status">Connecting…</p>
+    </header>
+
+    <section class="architecture" aria-labelledby="architecture-title">
+      <div class="section-head">
+        <div>
+          <h2 id="architecture-title">Inside Qwen2.5-VL</h2>
+          <p>Select any stage to see what goes in and what comes out.</p>
+        </div>
+        <a href="https://arxiv.org/abs/2502.13923">Qwen technical report</a>
+      </div>
+      <div class="architecture-flow" id="architecture-flow" aria-label="Model architecture stages">
+        <div class="stage">
+          <span class="diagram diagram-receipt" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <button type="button" class="stage-button" data-step="input" aria-pressed="true" aria-controls="step-detail">Prepare image</button><span>Pixels</span>
+        </div>
+        <div class="stage">
+          <span class="diagram diagram-patches" aria-hidden="true">
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          </span>
+          <button type="button" class="stage-button" data-step="encoder" aria-pressed="false" aria-controls="step-detail">Vision encoder</button><span>Patch features</span>
+        </div>
+        <div class="stage">
+          <span class="diagram diagram-merge" aria-hidden="true">
+            <span><i></i><i></i><i></i><i></i></span><i class="merge-arrow"></i><i class="merged-token"></i>
+          </span>
+          <button type="button" class="stage-button" data-step="merger" aria-pressed="false" aria-controls="step-detail">Visual merger</button><span>Visual tokens</span>
+        </div>
+        <div class="stage">
+          <span class="diagram diagram-tokens" aria-hidden="true"><i>{</i><i>items</i><i>:</i></span>
+          <button type="button" class="stage-button" data-step="decoder" aria-pressed="false" aria-controls="step-detail">Qwen decoder</button><span>Generated JSON</span>
+        </div>
+        <div class="stage">
+          <span class="diagram diagram-checks" aria-hidden="true"><i></i><i></i><i></i></span>
+          <button type="button" class="stage-button" data-step="checks" aria-pressed="false" aria-controls="step-detail">Verify result</button><span>Fields and checks</span>
+        </div>
+      </div>
+      <p class="measurement-note">The diagram illustrates the architecture. Live highlights follow the app’s measured stages.</p>
+      <div class="step-detail" id="step-detail">
+        <h3 id="step-title">Prepare the receipt photo</h3>
+        <p id="step-description">ReceiptLens decodes the photo, corrects its orientation, and sends the image with a prompt that defines the fields to extract.</p>
+        <dl class="step-io">
+          <div><dt>Input</dt><dd id="step-input">An uploaded photo or a sample receipt</dd></div>
+          <div><dt>Output</dt><dd id="step-output">An oriented RGB image and a receipt schema prompt</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="inspection" aria-labelledby="inspection-title">
+      <div class="section-head">
+        <div>
+          <h2 id="inspection-title">Scan inspector</h2>
+          <p id="selected">Waiting for a receipt scan.</p>
+        </div>
+        <label for="scan-picker">Inspect a scan
+          <select id="scan-picker"><option value="">Follow live</option></select>
+        </label>
+      </div>
+      <dl class="totals">
+        <div><dt>Scan time</dt><dd id="scan-time">—</dd></div>
+        <div><dt>Model pass</dt><dd id="model-time">—</dd></div>
+        <div><dt>Line items</dt><dd id="item-count">—</dd></div>
+        <div><dt>Fields highlighted</dt><dd id="grounded-count">—</dd></div>
+      </dl>
+
+      <div class="inspection-grid">
+        <div>
+          <h3>Measured stage timeline</h3>
+          <p class="chart-note">Time since ReceiptLens received the scan.</p>
+          <ol id="pipeline"></ol>
+        </div>
+        <div>
+          <h3>Where the time went</h3>
+          <p class="chart-note" id="phase-caption">Stage durations appear as the scan runs.</p>
+          <ol id="phases" class="bars" aria-label="Selected scan stage durations"></ol>
+          <h3 class="subheading">Model tokens</h3>
+          <p class="chart-note" id="token-caption">Usage appears when the inference runtime reports it.</p>
+          <ol id="tokens" class="bars" aria-label="Reported input and output tokens"></ol>
+        </div>
+      </div>
+      <div class="inspection-grid result-grid">
+        <div>
+          <h3>Extracted fields</h3>
+          <p id="field-caption" class="chart-note">Field presence appears after a new scan.</p>
+          <ul id="fields" class="fields"></ul>
+        </div>
+        <div>
+          <h3>Arithmetic result</h3>
+          <p id="result-status" class="result-status">Waiting for verification</p>
+          <p id="result-detail" class="chart-note"></p>
+        </div>
+      </div>
+    </section>
+
+    <div class="dashboard">
+      <section aria-labelledby="latency-title">
+        <h2 id="latency-title">Recent scan latency</h2>
+        <p id="latency-caption" class="chart-note">Completed scans from this Mac.</p>
+        <ol id="chart" class="bars" aria-label="Recent completed scan durations"></ol>
+      </section>
+      <section aria-labelledby="verification-title">
+        <h2 id="verification-title">Verification outcomes</h2>
+        <p class="chart-note">Arithmetic checks across recorded scans.</p>
+        <ol id="outcomes" class="bars" aria-label="Verification outcome counts"></ol>
+      </section>
+    </div>
+    <section class="log" aria-labelledby="log-title">
+      <div class="section-head">
+        <div><h2 id="log-title">Live event log</h2><p class="chart-note" id="log-scope">Latest events across all scans.</p></div>
+        <span class="log-count" id="log-count">0 events</span>
+      </div>
+      <ol id="events" aria-label="Latest receipt scan events"></ol>
+      <p id="log-empty">No scan events yet. Scan a receipt in ReceiptLens to see its progress here.</p>
+    </section>
+    <noscript><p>Enable JavaScript to display live timings and events.</p></noscript>
+  </main>
+</body>
+</html>

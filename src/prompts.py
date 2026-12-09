@@ -35,11 +35,11 @@ Return ONLY a single valid JSON object matching this exact schema (no markdown f
 }}
 
 Strict Rules:
-1. Extract every purchased line item in `items` in order from top to bottom. Do NOT include subtotal, tax, cash tendered, or change inside `items`.
+1. Extract every purchased line item in `items` in order from top to bottom. Use exactly one item per physically printed purchase row. Keep repeated product names on separate rows and read each row’s own amount. Place printed x2 or ×2 in qty, not in name. Exclude summary and payment rows. On narrow receipts an amount is often printed half a line below its item name: pair amounts with names strictly in order, so the Nth amount in the right column belongs to the Nth item row.
 2. For numeric fields inside `items` (`qty`, `unit_price`, `total_price`), output plain JSON numbers without currency symbols or thousands separators (e.g., `45000` for `45.000đ` or `Rp 45.000`, `12.5` for `$12.50`). When a receipt shows a single rightmost amount column (`AMOUNT` / `THÀNH TIỀN`), that printed number is ALREADY `total_price` for the line — do NOT multiply it by `qty` again (set `unit_price` to `total_price / qty` or `null`).
 3. For `subtotal.value`, `tax.value`, `discount.value`, and `total.value`, transcribe the exact printed amount string from the receipt. If a field is NOT explicitly printed on the receipt (or is blurred/unreadable), set BOTH `"value": null` and `"bbox_2d": null`. Do NOT copy `total` into `subtotal` if no separate subtotal line is printed, and do NOT guess blurred store names or dates.
 4. MANDATORY GROUNDING: For EVERY non-null grounded field (`merchant`, `date`, `subtotal`, `tax`, `discount`, and especially `total`), you MUST include `"bbox_2d": [x1, y1, x2, y2]` tightly enclosing the printed text/number on the receipt.{coord_hint}
-5. Handle multi-lingual labels accurately (Vietnamese: Tạm tính = subtotal, Thuế VAT = tax, Thành tiền / Tổng cộng / Tổng thanh toán = total; Indonesian: PB1 / PPN = tax, Grand Total / Total = total). Detect `language` accurately (`en`, `vi`, `id`, etc.).
+5. Vietnamese: the right-hand Thành tiền column contains final per-row amounts. A separate Thành tiền summary immediately above Tổng tiền is the subtotal. Tổng tiền, Tổng cộng and Tổng thanh toán are grand total labels. Treat only explicit tax lines (Thuế, VAT, GST, PB1, PPN) as tax. Never use a subtotal, grand total, or transfer amount as tax. If no tax line is visible, set tax.value and tax.bbox_2d to null. Detect the receipt language.
 6. Output ONLY valid JSON."""
 
 

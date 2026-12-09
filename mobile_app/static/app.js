@@ -4,6 +4,7 @@
 
   const STORAGE_KEY = "receiptlens_wallet_v1";
   const MAX_HISTORY_ITEMS = 30;
+  const UNCATEGORIZED = "Uncategorized";
 
   const state = {
     activeTab: "scan",
@@ -36,6 +37,7 @@
     viewfinderEmpty: $("viewfinderEmpty"),
     previewImage: $("previewImage"),
     scanOverlay: $("scanOverlay"),
+    scanError: $("scanError"),
     scanStatusText: $("scanStatusText"),
     captureActions: $("captureActions"),
     scanCtaRow: $("scanCtaRow"),
@@ -67,6 +69,8 @@
     resItemsList: $("resItemsList"),
     resBreakdown: $("resBreakdown"),
     splitCard: $("splitCard"),
+    splitHeading: $("splitHeading"),
+    btnJumpSplit: $("btnJumpSplit"),
     btnSplitMinus: $("btnSplitMinus"),
     btnSplitPlus: $("btnSplitPlus"),
     splitPeopleVal: $("splitPeopleVal"),
@@ -138,7 +142,8 @@
     }
     const n = Number(amount);
     const cur = (currency || "").toUpperCase();
-    const zeroDec = ["VND", "IDR", "JPY", "KRW"].includes(cur);
+    const digits = currencyDigits(cur);
+    const zeroDec = digits === 0;
     try {
       if (cur === "VND") {
         return `${Math.round(n).toLocaleString("vi-VN")}đ`;
@@ -150,7 +155,7 @@
         return new Intl.NumberFormat(undefined, {
           style: "currency",
           currency: cur,
-          maximumFractionDigits: zeroDec ? 0 : 2,
+          maximumFractionDigits: digits,
         }).format(n);
       }
     } catch {
@@ -159,6 +164,28 @@
     return zeroDec
       ? Math.round(n).toLocaleString()
       : n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function currencyDigits(currency) {
+    const code = (currency || "").toUpperCase();
+    if (["VND", "IDR", "JPY", "KRW", "KHR", "LAK"].includes(code)) return 0;
+    try {
+      return new Intl.NumberFormat(undefined, { style: "currency", currency: code })
+        .resolvedOptions().maximumFractionDigits;
+    } catch {
+      return 2;
+    }
+  }
+
+  function calculateSplit(total, currency, people, tipPercent) {
+    const scale = 10 ** currencyDigits(currency);
+    const totalUnits = Math.round(total * scale * (1 + tipPercent / 100));
+    const unitsPerPerson = Math.floor(totalUnits / people);
+    return {
+      low: unitsPerPerson / scale,
+      high: (unitsPerPerson + 1) / scale,
+      extraPeople: totalUnits - unitsPerPerson * people,
+    };
   }
 
   function getNumericTotal(scan) {
@@ -173,7 +200,10 @@
 
   // -------------------- Navigation --------------------
 
-  function switchTab(tab) {
+  function switchTab(tab, { updateUrl = true } = {}) {
+    if (!Object.hasOwn(screens, tab)) tab = "scan";
+    const hash = tab === "scan" ? "" : `#${tab}`;
+    if (updateUrl && location.hash !== hash) history.pushState(null, "", hash || location.pathname + location.search);
     state.activeTab = tab;
     Object.entries(screens).forEach(([key, node]) => {
       node.classList.toggle("is-active", key === tab);
@@ -244,6 +274,7 @@
   }
 
   function deleteWalletEntry(id) {
+    if (!window.confirm("Remove this receipt from your wallet?")) return;
     state.wallet = state.wallet.filter((item) => item.id !== id);
     saveWallet();
     showToast("Receipt removed");
@@ -297,7 +328,7 @@
         <img class="history-thumb" src="${escapeHtml(entry.thumbnail || "")}" alt="${escapeHtml(entry.merchant)}" data-open="${escapeHtml(entry.id)}">
         <div class="history-body" data-open="${escapeHtml(entry.id)}" role="button" tabindex="0">
           <p class="history-merchant">${escapeHtml(entry.merchant)}</p>
-          <p class="history-sub">${escapeHtml(entry.date)} · ${entry.itemCount} ${entry.itemCount === 1 ? "item" : "items"}</p>
+          <p class="history-sub">${escapeHtml(entry.date)}, ${entry.itemCount} ${entry.itemCount === 1 ? "item" : "items"}</p>
           <span class="status-tag ${statusClass}">${statusText}</span>
         </div>
         <div class="history-right">
@@ -334,7 +365,13 @@
 
   // -------------------- Scan & Camera Flow --------------------
 
+  function showScanError(message = "") {
+    el.scanError.textContent = message;
+    el.scanError.hidden = !message;
+  }
+
   function setSelectedPreview({ file = null, sample = null, previewUrl = null }) {
+    showScanError();
     if (state.previewUrl && state.previewUrl.startsWith("blob:")) {
       URL.revokeObjectURL(state.previewUrl);
     }
@@ -357,7 +394,9 @@
 
     // Highlight active example tile if applicable
     el.samplesStrip.querySelectorAll(".sample-tile").forEach((tile) => {
-      tile.classList.toggle("is-selected", tile.dataset.filename === sample);
+      const selected = tile.dataset.filename === sample;
+      tile.classList.toggle("is-selected", selected);
+      tile.setAttribute("aria-pressed", String(selected));
     });
   }
 
@@ -397,52 +436,60 @@
   async function runScan() {
     if (state.scanning || (!state.selectedFile && !state.selectedSample)) return;
 
+    showScanError();
     state.scanning = true;
+    el.viewfinder.setAttribute("aria-busy", "true");
     el.scanOverlay.hidden = false;
     el.btnScanNow.disabled = true;
     el.btnRetake.disabled = true;
-
-    const messages = [
-      "Reading items and prices...",
-      "Locating key bill details...",
-      "Checking totals and tax...",
-    ];
-    let step = 0;
-    el.scanStatusText.textContent = messages[0];
-    const msgTimer = setInterval(() => {
-      step = (step + 1) % messages.length;
-      el.scanStatusText.textContent = messages[step];
-    }, 3200);
+    el.scanStatusText.textContent = "Reading your receipt…";
+    const upload = state.selectedFile;
+    const sample = state.selectedSample;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 240_000);
 
     try {
       const formData = new FormData();
-      if (state.selectedFile) {
-        const image = await prepareReceiptUpload(state.selectedFile);
+      if (upload) {
+        const image = await prepareReceiptUpload(upload);
         if (!image) {
-          showToast("Choose a smaller JPG, PNG, or WEBP photo.");
+          showScanError("Choose a smaller JPG, PNG, or WEBP photo, then scan again.");
           return;
         }
         formData.append("image", image, image.name || "receipt.jpg");
-      } else if (state.selectedSample) {
-        formData.append("sample_name", state.selectedSample);
+      } else if (sample) {
+        formData.append("sample_name", sample);
       }
 
-      const resp = await fetch("/api/scan", { method: "POST", body: formData });
-      const data = await resp.json();
-
-      if (!resp.ok || !data.ok) {
-        showToast(data.error || "Could not read this receipt. Please try again.");
+      const resp = await fetch("/api/scan", {
+        method: "POST",
+        body: formData,
+        signal: controller.signal,
+      });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data?.ok) {
+        const message = resp.status === 413
+          ? "That photo is too large. Choose a smaller photo and try again."
+          : "Could not finish the scan. Try again in a moment.";
+        showScanError(data?.error || message);
         return;
       }
 
       openScanResult(data, { save: true });
-      switchTab("receipt");
-      showToast("Receipt scanned");
-    } catch {
-      showToast("Could not reach server. Check your Wi-Fi connection.");
+      if (state.activeTab === "scan") {
+        switchTab("receipt");
+        el.resMerchant.focus({ preventScroll: true });
+      } else {
+        showToast("Receipt scanned");
+      }
+    } catch (error) {
+      showScanError(error.name === "AbortError"
+        ? "The scan took too long. Try again with this photo."
+        : "Could not connect. Check your internet connection and try again.");
     } finally {
-      clearInterval(msgTimer);
+      clearTimeout(timeout);
       state.scanning = false;
+      el.viewfinder.removeAttribute("aria-busy");
       el.scanOverlay.hidden = true;
       el.btnScanNow.disabled = false;
       el.btnRetake.disabled = false;
@@ -491,23 +538,82 @@
     const baseTotal = getNumericTotal(scan);
     el.splitPeopleVal.textContent = String(state.splitPeople);
 
+    el.btnSplitMinus.disabled = state.splitPeople <= 1;
+    el.btnSplitPlus.disabled = state.splitPeople >= 20;
     el.tipChips.querySelectorAll(".chip-btn").forEach((btn) => {
-      btn.classList.toggle("is-active", Number(btn.dataset.tip) === state.tipPercent);
+      const selected = Number(btn.dataset.tip) === state.tipPercent;
+      btn.classList.toggle("is-active", selected);
+      btn.setAttribute("aria-pressed", String(selected));
     });
 
-    if (baseTotal === null) {
-      el.splitCard.hidden = true;
+    el.splitCard.hidden = baseTotal === null;
+    el.btnJumpSplit.hidden = baseTotal === null;
+    if (baseTotal === null) return;
+
+    const currency = scan.extraction?.currency || "";
+    const split = calculateSplit(baseTotal, currency, state.splitPeople, state.tipPercent);
+    const { low, high, extraPeople } = split;
+    el.splitOutputLabel.textContent = extraPeople
+      ? "Rounded shares"
+      : state.tipPercent > 0 ? "Each pays, including tip" : "Each person pays";
+    el.splitPerPerson.textContent = extraPeople
+      ? `${extraPeople} × ${formatMoney(high, currency)} + ${state.splitPeople - extraPeople} × ${formatMoney(low, currency)}`
+      : formatMoney(low, currency);
+  }
+
+  function getItemCategoryLabel(item, labels) {
+    return Object.hasOwn(labels, item.category) ? labels[item.category] : null;
+  }
+
+  function renderItemRows(items, currency) {
+    return items.map((item) => {
+      const qty = `${item.qty ?? 1}×`;
+      const price = formatMoney(item.total_price ?? item.unit_price, currency);
+      return `
+        <li class="item-row">
+          <span class="item-qty tabular">${escapeHtml(qty)}</span>
+          <span class="item-name">${escapeHtml(item.name)}</span>
+          <span class="item-price tabular">${escapeHtml(price)}</span>
+        </li>
+      `;
+    }).join("");
+  }
+
+  function renderReceiptItems(scan) {
+    const { items = [], currency } = scan.extraction;
+    const labels = scan.item_categories || {};
+    el.resItemCount.textContent = String(items.length);
+    if (items.length === 0) {
+      el.resItemsList.innerHTML = `<li class="empty-items">No itemized lines detected</li>`;
       return;
     }
-    el.splitCard.hidden = false;
-    const withTip = baseTotal * (1 + state.tipPercent / 100);
-    const perPerson = withTip / state.splitPeople;
-    const currency = scan.extraction?.currency || "";
-    el.splitOutputLabel.textContent =
-      state.tipPercent > 0
-        ? `Each of ${state.splitPeople} pays (incl. ${state.tipPercent}% tip)`
-        : `Each of ${state.splitPeople} pays`;
-    el.splitPerPerson.textContent = formatMoney(perPerson, currency);
+
+    const groups = new Map(Object.keys(labels).map((category) => [category, []]));
+    const uncategorized = [];
+    for (const item of items) {
+      (groups.get(item.category) ?? uncategorized).push(item);
+    }
+    if (uncategorized.length === items.length) {
+      el.resItemsList.innerHTML = renderItemRows(items, currency);
+      return;
+    }
+
+    groups.set(null, uncategorized);
+    el.resItemsList.innerHTML = Array.from(groups).filter(([, rows]) => rows.length).map(([category, rows]) => {
+      const label = category === null ? UNCATEGORIZED : labels[category];
+      const subtotal = rows.every((item) => Number.isFinite(item.total_price))
+        ? rows.reduce((sum, item) => sum + item.total_price, 0)
+        : null;
+      return `
+        <li class="item-category">
+          <div class="item-category-head">
+            <h4>${escapeHtml(label)}</h4>
+            ${subtotal === null ? "" : `<span class="item-category-amount tabular"><span class="sr-only">Subtotal </span>${escapeHtml(formatMoney(subtotal, currency))}</span>`}
+          </div>
+          <ul class="items-list">${renderItemRows(rows, currency)}</ul>
+        </li>
+      `;
+    }).join("");
   }
 
   function renderReceiptDetail() {
@@ -525,7 +631,7 @@
     const metaParts = [];
     if (ext.date?.value) metaParts.push(ext.date.value);
     if (ext.payment_method) metaParts.push(ext.payment_method);
-    el.resMeta.textContent = metaParts.join(" · ") || "Scanned receipt";
+    el.resMeta.textContent = metaParts.join(", ") || "Scanned receipt";
     el.resLang.textContent = (ext.language || "en").toUpperCase();
     el.resTotal.textContent = ext.total?.value || formatMoney(getNumericTotal(scan), cur);
 
@@ -538,7 +644,7 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
         <span>Bill verified</span>
       `;
-      el.verifyDesc.textContent = "Line items, tax, and grand total add up accurately.";
+      el.verifyDesc.textContent = "The amounts we read add up to the printed total.";
     } else if (status === "MISMATCH") {
       el.verifyBanner.classList.add("is-mismatch");
       el.verifyHead.innerHTML = `
@@ -556,7 +662,7 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
         <span>Partial bill details</span>
       `;
-      el.verifyDesc.textContent = "Some item prices or subtotals were not printed on this receipt.";
+      el.verifyDesc.textContent = "Some amounts could not be read well enough to check the total.";
     }
 
     const checks = ver?.checks || [];
@@ -579,26 +685,7 @@
       )
       .join("");
 
-    // Line items
-    const items = ext.items || [];
-    el.resItemCount.textContent = String(items.length);
-    if (items.length === 0) {
-      el.resItemsList.innerHTML = `<li class="item-row"><span class="item-name" style="color:var(--ink-muted)">No itemized lines detected</span></li>`;
-    } else {
-      el.resItemsList.innerHTML = items
-        .map((it) => {
-          const qty = it.qty !== null && it.qty !== undefined ? `${it.qty}×` : "1×";
-          const price = formatMoney(it.total_price ?? it.unit_price, cur);
-          return `
-            <li class="item-row">
-              <span class="item-qty tabular">${escapeHtml(qty)}</span>
-              <span class="item-name">${escapeHtml(it.name)}</span>
-              <span class="item-price tabular">${escapeHtml(price)}</span>
-            </li>
-          `;
-        })
-        .join("");
-    }
+    renderReceiptItems(scan);
 
     // Totals breakdown
     const rows = [];
@@ -625,6 +712,8 @@
 
   function buildShareText(scan) {
     const ext = scan.extraction;
+    const total = getNumericTotal(scan);
+    const hasSplit = total !== null && state.splitPeople > 1;
     const lines = [
       ext.merchant?.value || "Receipt",
       ext.date?.value ? `Date: ${ext.date.value}` : null,
@@ -636,6 +725,9 @@
       ext.subtotal?.value ? `Subtotal: ${ext.subtotal.value}` : null,
       ext.tax?.value ? `Tax: ${ext.tax.value}` : null,
       ext.total?.value ? `Total: ${ext.total.value}` : null,
+      hasSplit
+        ? `Split among ${state.splitPeople}${state.tipPercent ? ` with ${state.tipPercent}% tip` : ""}: ${el.splitPerPerson.textContent}`
+        : null,
     ].filter((l) => l !== null);
     return lines.join("\n");
   }
@@ -663,11 +755,16 @@
   }
 
   function exportCurrentCsv() {
-    if (!state.currentScan?.extraction) return;
-    const items = state.currentScan.extraction.items || [];
+    const scan = state.currentScan;
+    if (!scan?.extraction) return;
+    const items = scan.extraction.items || [];
+    const labels = scan.item_categories || {};
     const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const header = ["Item", "Qty", "Unit Price", "Total Price"].join(",");
-    const body = items.map((it) => [esc(it.name), it.qty ?? "", it.unit_price ?? "", it.total_price ?? ""].join(","));
+    const header = ["Item", "Qty", "Unit Price", "Total Price", "Category"].join(",");
+    const body = items.map((item) => [
+      esc(item.name), item.qty ?? "", item.unit_price ?? "", item.total_price ?? "",
+      esc(getItemCategoryLabel(item, labels) ?? (scan.item_categories ? UNCATEGORIZED : "")),
+    ].join(","));
     const csv = [header, ...body].join("\n");
 
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
@@ -697,7 +794,7 @@
     const ext = scan.extraction;
     el.askThumb.src = scan.thumbnail || scan.original_image;
     el.askMerchant.textContent = ext.merchant?.value || "Receipt";
-    el.askSub.textContent = `${ext.total?.value || "—"} · ${(ext.items || []).length} items`;
+    el.askSub.textContent = `${ext.total?.value || "—"}, ${(ext.items || []).length} items`;
 
     el.starterChips.innerHTML = "";
     for (const q of state.starterQuestions) {
@@ -717,7 +814,7 @@
     if (state.chatHistory.length === 0 && !state.asking) {
       const hint = document.createElement("div");
       hint.className = "bubble bubble-ai";
-      hint.textContent = "Ask me anything about this receipt — item prices, tax percentage, or checking the math.";
+      hint.textContent = "Ask about item prices, tax, or how the total was calculated.";
       el.chatThread.appendChild(hint);
     }
     for (const msg of state.chatHistory) {
@@ -740,6 +837,7 @@
     const q = questionText.trim();
     if (!q || state.asking || !state.currentScan) return;
 
+    const scan = state.currentScan;
     const priorTurns = state.chatHistory.slice();
     state.chatHistory.push({ role: "user", content: q });
     state.asking = true;
@@ -752,14 +850,15 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          scan_id: state.currentScan.scan_id,
-          image_data_url: state.currentScan.original_image,
-          extraction: state.currentScan.extraction,
+          scan_id: scan.scan_id,
+          image_data_url: scan.original_image,
+          extraction: scan.extraction,
           question: q,
           history: priorTurns,
         }),
       });
       const data = await resp.json();
+      if (state.currentScan !== scan) return;
       if (!resp.ok || data.error) {
         state.chatHistory.push({
           role: "assistant",
@@ -769,6 +868,7 @@
         state.chatHistory.push({ role: "assistant", content: data.answer });
       }
     } catch {
+      if (state.currentScan !== scan) return;
       state.chatHistory.push({
         role: "assistant",
         content: "Connection error. Please make sure your phone is connected to the server.",
@@ -804,12 +904,16 @@
           btn.type = "button";
           btn.className = "sample-tile";
           btn.dataset.filename = s.filename;
+          btn.setAttribute("aria-pressed", "false");
           btn.innerHTML = `
             <img class="sample-thumb" src="${escapeHtml(s.url)}" alt="${escapeHtml(s.label)}" loading="lazy">
-            <span class="sample-name">${escapeHtml(s.label)}</span>
-            <span class="sample-sub">${escapeHtml(s.sub)}</span>
+            <span class="sample-text">
+              <span class="sample-name">${escapeHtml(s.label)}</span>
+              <span class="sample-sub">${escapeHtml(s.sub.replace(" · ", ", "))}</span>
+            </span>
           `;
           btn.addEventListener("click", () => {
+            if (state.scanning) return;
             setSelectedPreview({ file: null, sample: s.filename, previewUrl: s.url });
           });
           el.samplesStrip.appendChild(btn);
@@ -827,6 +931,10 @@
   });
 
   el.btnNewScanTop.addEventListener("click", () => {
+    if (state.scanning) {
+      switchTab("scan");
+      return;
+    }
     setSelectedPreview({ file: null, sample: null, previewUrl: null });
     switchTab("scan");
   });
@@ -869,6 +977,10 @@
   });
 
   // Split bill controls
+  el.btnJumpSplit.addEventListener("click", () => {
+    el.splitHeading.focus({ preventScroll: true });
+    el.splitHeading.scrollIntoView({ block: "start" });
+  });
   el.btnSplitMinus.addEventListener("click", () => {
     state.splitPeople = Math.max(1, state.splitPeople - 1);
     renderSplitBill();
@@ -904,6 +1016,10 @@
     });
   }
 
+  const restoreTab = () => switchTab(location.hash.slice(1), { updateUrl: false });
+  window.addEventListener("popstate", restoreTab);
+  window.addEventListener("hashchange", restoreTab);
+  restoreTab();
   loadWallet();
   loadInitialData();
 })();

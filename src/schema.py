@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
-import re
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
+from src.amounts import detect_currency_hint, fix_zero_decimal_number, parse_amount
+
+from src.item_categories import ITEM_CATEGORIES, categorize_item
+
+
+# Currencies that a receipt language strongly implies (used to catch VND/IDR mix-ups).
+_LANGUAGE_CURRENCY = {"vi": "VND", "id": "IDR"}
 
 _NULL_SENTINELS = {"", "null", "none", "n/a", "na", "nil", "unknown", "-"}
 
@@ -49,52 +55,7 @@ def _coerce_bbox(value: Any) -> list[int] | None:
 
 
 def _coerce_optional_float(value: Any) -> float | None:
-    if value is None or isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)):
-        return float(value)
-    text = str(value).strip()
-    if text.lower() in _NULL_SENTINELS:
-        return None
-    # Strip leading/trailing currency letters/symbols and whitespace
-    cleaned = re.sub(r"[^\d,.\-()]", "", text)
-    if not cleaned:
-        return None
-    negative = False
-    if cleaned.startswith("(") and cleaned.endswith(")"):
-        negative = True
-        cleaned = cleaned[1:-1]
-    elif cleaned.startswith("-"):
-        negative = True
-        cleaned = cleaned[1:]
-
-    # Determine whether dots/commas are thousand separators or decimal separators
-    if "," in cleaned and "." in cleaned:
-        if cleaned.rfind(",") > cleaned.rfind("."):
-            # European: 1.234,56
-            cleaned = cleaned.replace(".", "").replace(",", ".")
-        else:
-            # US/UK: 1,234.56
-            cleaned = cleaned.replace(",", "")
-    elif "." in cleaned:
-        parts = cleaned.split(".")
-        if len(parts) > 2 or (len(parts) == 2 and len(parts[1]) == 3 and len(parts[0]) >= 1):
-            # Thousands separator: 45.000 or 1.250.000
-            cleaned = cleaned.replace(".", "")
-    elif "," in cleaned:
-        parts = cleaned.split(",")
-        if len(parts) > 2 or (len(parts) == 2 and len(parts[1]) == 3):
-            # Thousands separator: 45,000
-            cleaned = cleaned.replace(",", "")
-        else:
-            # Decimal comma: 12,50
-            cleaned = cleaned.replace(",", ".")
-
-    try:
-        parsed = float(cleaned)
-        return -parsed if negative else parsed
-    except ValueError:
-        return None
+    return parse_amount(value)
 
 
 class GroundedField(BaseModel):
@@ -198,6 +159,25 @@ class ReceiptExtraction(BaseModel):
             return [item for item in v if isinstance(item, (dict, LineItem))]
         return []
 
+    @model_validator(mode="after")
+    def _reconcile_currency_and_item_amounts(self) -> "ReceiptExtraction":
+        """Trust printed currency symbols over the model's guess, then repair item amounts."""
+        printed = detect_currency_hint(self.total.value) or detect_currency_hint(self.subtotal.value)
+        guessed = self.currency.strip().upper() if self.currency else None
+        by_language = _LANGUAGE_CURRENCY.get(self.language)
+        if printed:
+            self.currency = printed
+        elif guessed in _LANGUAGE_CURRENCY.values() and by_language and guessed != by_language:
+            # VND on an Indonesian receipt (or IDR on a Vietnamese one) is a mix-up.
+            self.currency = by_language
+        elif not guessed and by_language:
+            self.currency = by_language
+
+        for item in self.items:
+            item.unit_price = fix_zero_decimal_number(item.unit_price, self.currency)
+            item.total_price = fix_zero_decimal_number(item.total_price, self.currency)
+        return self
+
     def grounded_fields(self) -> dict[str, GroundedField]:
         """Return ordered mapping of primary grounded fields."""
         fields: dict[str, GroundedField] = {
@@ -219,6 +199,7 @@ class ReceiptExtraction(BaseModel):
                 "Qty": item.qty,
                 "Unit Price": item.unit_price,
                 "Total Price": item.total_price,
+                "Category": ITEM_CATEGORIES[categorize_item(item.name)],
             }
             for item in self.items
         ]
@@ -264,3 +245,4 @@ class InferenceResult(BaseModel):
     error: str | None = None
     coord_space: Literal["pixel", "normalized_1000"] = "pixel"
     image_size: tuple[int, int] | None = None
+    metrics: dict[str, int | float] = Field(default_factory=dict)

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#FFFFFF">
+  <meta name="theme-color" content="#f7f5ed">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="ReceiptLens">
@@ -38,37 +38,36 @@
     </header>
 
     <!-- Hidden native camera & photo library inputs -->
-    <input type="file" id="cameraInput" accept="image/*" capture="environment" class="sr-only">
-    <input type="file" id="galleryInput" accept="image/*" class="sr-only">
+    <input type="file" id="cameraInput" tabindex="-1" accept="image/*" capture="environment" class="sr-only">
+    <input type="file" id="galleryInput" tabindex="-1" accept="image/*" class="sr-only">
 
     <main class="app-main">
       <!-- ==================== TAB 1: SCAN ==================== -->
       <section class="screen is-active" id="screenScan" aria-label="Scan receipt">
         <div class="scan-intro">
-          <h2 class="scan-title">Scan any receipt</h2>
-          <p class="scan-lead">Snap a photo to read every item, check the total, and split the bill.</p>
+          <h2 class="scan-title">Scan a receipt</h2>
+          <p class="scan-lead">Read items, check totals, and split the bill.</p>
         </div>
 
         <div class="capture-stage">
           <div class="viewfinder" id="viewfinder">
             <div id="viewfinderEmpty">
-              <div class="viewfinder-icon" aria-hidden="true">
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
-                  <circle cx="12" cy="13" r="4"></circle>
-                </svg>
+              <div class="sample-paper">
+                <img src="/api/samples/01_vn_highlands_coffee.png" alt="" width="640" height="960">
               </div>
-              <p class="viewfinder-title">Point camera at your receipt</p>
-              <p class="viewfinder-sub">Works with English, Vietnamese, and international bills</p>
+              <div class="viewfinder-guide">
+                <p class="viewfinder-title">Fit the whole receipt in the photo.</p>
+                <p class="viewfinder-sub">Keep it flat and avoid glare.</p>
+              </div>
             </div>
 
-            <img id="previewImage" class="preview-img" alt="Selected receipt preview" hidden>
+            <img id="previewImage" src="/api/samples/01_vn_highlands_coffee.png" class="preview-img" alt="Selected receipt preview" hidden>
 
             <div class="scan-overlay" id="scanOverlay" hidden>
               <div class="scan-laser" aria-hidden="true"></div>
               <div class="scan-status-pill" role="status" aria-live="polite">
                 <span class="spinner-ring" aria-hidden="true"></span>
-                <span id="scanStatusText">Reading your receipt...</span>
+                <span id="scanStatusText">Reading your receipt…</span>
               </div>
             </div>
           </div>
@@ -79,7 +78,7 @@
                 <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
                 <circle cx="12" cy="13" r="4"></circle>
               </svg>
-              <span>Camera</span>
+              <span>Take photo</span>
             </button>
             <button type="button" class="btn btn-secondary" id="btnChoosePhoto">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -87,12 +86,12 @@
                 <circle cx="8.5" cy="8.5" r="1.5"></circle>
                 <polyline points="21 15 16 10 5 21"></polyline>
               </svg>
-              <span>Photos</span>
+              <span>Choose photo</span>
             </button>
           </div>
 
           <div class="scan-cta-row" id="scanCtaRow" hidden>
-            <button type="button" class="btn btn-soft" id="btnRetake">Retake</button>
+            <button type="button" class="btn btn-soft" id="btnRetake">Change photo</button>
             <button type="button" class="btn btn-primary" id="btnScanNow">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
@@ -106,9 +105,13 @@
           </div>
         </div>
 
+        <p class="scan-error" id="scanError" role="alert" hidden></p>
+        <noscript><p class="scan-error">Enable JavaScript to scan a receipt or view saved receipts.</p></noscript>
+
         <!-- Example Receipts Strip -->
         <div id="examplesBlock">
           <p class="section-heading">Or try an example receipt</p>
+          <p class="examples-note">Supports English, Vietnamese, and other languages.</p>
           <div class="samples-strip" id="samplesStrip"></div>
         </div>
       </section>
@@ -132,15 +135,16 @@
           <article class="card receipt-hero">
             <div class="receipt-hero-top">
               <div>
-                <h2 class="merchant-name" id="resMerchant">—</h2>
-                <p class="receipt-meta" id="resMeta">—</p>
+                <h2 class="merchant-name" id="resMerchant" tabindex="-1"></h2>
+                <p class="receipt-meta" id="resMeta"></p>
               </div>
               <span class="lang-chip" id="resLang">EN</span>
             </div>
             <div class="total-row">
               <span class="total-label">Total</span>
-              <span class="total-amount tabular" id="resTotal">—</span>
+              <span class="total-amount tabular" id="resTotal"></span>
             </div>
+            <button type="button" class="btn btn-primary" id="btnJumpSplit" hidden>Split bill</button>
           </article>
 
           <!-- Bill Verification Banner -->
@@ -163,7 +167,7 @@
               </div>
             </div>
             <button type="button" class="result-photo-btn" id="btnOpenLightbox" aria-label="View full-screen receipt photo">
-              <img id="resPhoto" class="result-photo" alt="Scanned receipt">
+              <img id="resPhoto" src="/api/samples/01_vn_highlands_coffee.png" class="result-photo" alt="Scanned receipt">
               <span class="zoom-hint">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="11" cy="11" r="8"></circle>
@@ -179,14 +183,14 @@
 
           <!-- Line Items & Totals Breakdown -->
           <article class="card">
-            <p class="section-heading">Items (<span id="resItemCount">0</span>)</p>
-            <ul class="items-list" id="resItemsList"></ul>
+            <h3 class="section-heading" id="resItemsHeading">Items (<span id="resItemCount">0</span>)</h3>
+            <ul class="items-list" id="resItemsList" aria-labelledby="resItemsHeading"></ul>
             <div class="totals-breakdown" id="resBreakdown"></div>
           </article>
 
           <!-- Split Bill Utility -->
           <article class="card" id="splitCard">
-            <p class="section-heading">Split this bill</p>
+            <h3 class="section-heading" id="splitHeading" tabindex="-1">Split this bill</h3>
             <div class="split-controls">
               <div class="split-row">
                 <span class="split-label">People</span>
@@ -207,7 +211,7 @@
               </div>
               <div class="split-output">
                 <span class="split-output-label" id="splitOutputLabel">Each person pays</span>
-                <span class="split-output-val tabular" id="splitPerPerson">—</span>
+                <span class="split-output-val tabular" id="splitPerPerson" aria-live="polite"></span>
               </div>
             </div>
           </article>
@@ -257,10 +261,10 @@
 
         <div id="askActive" class="ask-active" hidden>
           <div class="chat-context-bar">
-            <img id="askThumb" class="chat-context-thumb" alt="Active receipt thumbnail">
+            <img id="askThumb" src="/api/samples/01_vn_highlands_coffee.png" class="chat-context-thumb" alt="Active receipt thumbnail">
             <div class="chat-context-info">
-              <p class="chat-context-title" id="askMerchant">—</p>
-              <p class="chat-context-sub tabular" id="askSub">—</p>
+              <p class="chat-context-title" id="askMerchant"></p>
+              <p class="chat-context-sub tabular" id="askSub"></p>
             </div>
           </div>
 
@@ -282,7 +286,7 @@
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
-          <input type="search" id="walletSearch" class="search-input" placeholder="Search store or item..." aria-label="Search saved receipts">
+          <input type="search" id="walletSearch" class="search-input" placeholder="Search store or item" aria-label="Search saved receipts">
         </div>
 
         <div class="history-list" id="historyList"></div>
@@ -302,7 +306,7 @@
 
     <!-- Sticky Chat Composer (visible only on Ask tab with an active receipt) -->
     <form class="chat-composer" id="chatComposer" hidden>
-      <input type="text" id="chatInput" class="chat-input" placeholder="Ask about this receipt..." autocomplete="off">
+      <input type="text" id="chatInput" class="chat-input" placeholder="Ask about this receipt" aria-label="Receipt question" autocomplete="off">
       <button type="submit" class="send-btn" id="btnSendChat" aria-label="Send question">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <line x1="22" y1="2" x2="11" y2="13"></line>
@@ -366,7 +370,7 @@
         </button>
       </div>
       <div class="lightbox-img-wrap">
-        <img id="lightboxImg" class="lightbox-img" alt="Zoomed receipt">
+        <img id="lightboxImg" src="/api/samples/01_vn_highlands_coffee.png" class="lightbox-img" alt="Zoomed receipt">
       </div>
     </div>
   </dialog>

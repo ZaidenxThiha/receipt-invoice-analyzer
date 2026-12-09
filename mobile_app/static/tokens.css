@@ -1,64 +1,66 @@
-/* Design tokens for ReceiptLens Customer Mobile PWA */
+/* Hallmark · v2.0.0 · theme: ReceiptLens cobalt · shape: app screen · genre: editorial · redesign: full */
 :root {
-  /* Surface & Canvas */
-  --bg-desktop: #eaedf2;
-  --bg-app: #f7f8fa;
-  --bg-surface: #ffffff;
-  --bg-subtle: #f1f5f9;
-  --bg-glass: rgba(255, 255, 255, 0.88);
-  --bg-backdrop: rgba(15, 23, 42, 0.72);
+  --bg-desktop: #e7e8e4;
+  --bg-app: #f7f5ed;
+  --bg-surface: #fffdf7;
+  --bg-subtle: #ece9df;
+  --bg-glass: var(--bg-app);
+  --bg-backdrop: #171c30bd;
+  --capture-bg: #202e55;
+  --capture-guide: #e0e6fa;
+  --overlay-scrim: #171c3070;
+  --overlay-ink: #171c30ed;
+  --inverse-ring: #fbf9f448;
+  --inverse-muted: #e4e9fc;
+  --inverse-control: #fbf9f426;
 
-  /* Ink & Borders */
-  --ink-primary: #0f172a;
-  --ink-secondary: #475569;
-  --ink-muted: #64748b;
-  --ink-inverse: #ffffff;
-  --border-hairline: #e5e7eb;
-  --border-strong: #cbd5e1;
+  --ink-primary: #182238;
+  --ink-secondary: #40516a;
+  --ink-muted: #525e72;
+  --ink-inverse: #faf9f2;
+  --border-hairline: #ded9cc;
+  --border-strong: #aea99e;
+  --accent: #254ac2;
+  --accent-hover: #17379e;
+  --accent-soft: #e9edff;
+  --accent-border: #acbafa;
 
-  /* Brand & Semantic Signals */
-  --accent: #1d4ed8;
-  --accent-hover: #1e40af;
-  --accent-soft: #eff6ff;
-  --accent-border: #bfdbfe;
+  --ok: #157452;
+  --ok-soft: #e8f5e9;
+  --ok-border: #acccab;
+  --ok-ink: #174e39;
+  --danger: #ae2938;
+  --danger-soft: #fff0eb;
+  --danger-border: #edb8ad;
+  --danger-ink: #84222b;
+  --warn: #9b5a12;
+  --warn-soft: #fbf0d8;
+  --warn-border: #dbc28d;
+  --warn-ink: #744617;
 
-  --ok: #059669;
-  --ok-soft: #ecfdf5;
-  --ok-border: #a7f3d0;
-  --ok-ink: #065f46;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-display: 2rem;
 
-  --danger: #dc2626;
-  --danger-soft: #fef2f2;
-  --danger-border: #fecaca;
-  --danger-ink: #991b1b;
-
-  --warn: #d97706;
-  --warn-soft: #fffbeb;
-  --warn-border: #fde68a;
-  --warn-ink: #92400e;
-
-  /* Typography */
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --text-xs: 0.75rem;
-  --text-sm: 0.875rem;
-  --text-base: 0.9375rem;
-  --text-lg: 1.0625rem;
-  --text-xl: 1.25rem;
-  --text-2xl: 1.625rem;
-
-  /* Geometry & Elevation */
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 18px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
   --radius-pill: 999px;
 
-  --shadow-shell: 0 24px 60px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.06);
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-toast: 0 10px 28px rgba(15, 23, 42, 0.22);
+  --shadow-shell: 0 20px 52px #18223816, 0 0 0 1px #18223812;
+  --shadow-paper: 0 10px 24px #0e152b70;
+  --shadow-card: 0 1px 2px #1822380c;
+  --shadow-control: 0 1px 2px #18223815;
+  --shadow-toast: 0 8px 24px #18223833;
 
-  /* Layout Metrics */
+  --app-width: 480px;
   --topbar-h: 56px;
-  --tabbar-h: 66px;
+  --tabbar-h: 64px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }

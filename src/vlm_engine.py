@@ -22,6 +22,7 @@ from src.config import (
     detect_torch_dtype,
     get_default_config,
 )
+from src.image_io import API_MAX_PIXELS, resize_to_pixel_budget
 from src.prompts import (
     EXTRACTION_SYSTEM_PROMPT,
     QA_SYSTEM_PROMPT,
@@ -108,15 +109,16 @@ def extract_json_from_text(raw_text: str) -> dict[str, Any]:
 
 def encode_image_to_base64(
     image: Image.Image,
-    max_side: int = 1280,
+    max_pixels: int = API_MAX_PIXELS,
     jpeg_quality: int = 92,
 ) -> tuple[str, tuple[int, int]]:
-    """Encode a PIL image as a base64 JPEG data URL and return (data_url, encoded_size)."""
-    rgb = image.convert("RGB")
-    w, h = rgb.size
-    if max(w, h) > max_side:
-        scale = max_side / float(max(w, h))
-        rgb = rgb.resize((max(1, int(round(w * scale))), max(1, int(round(h * scale)))), Image.LANCZOS)
+    """Encode a PIL image as a base64 JPEG data URL and return (data_url, encoded_size).
+
+    The image is fitted to a pixel budget on the 28 px patch grid, so tall receipts
+    stay legible and a Qwen server receives a size it will not resize again; the
+    returned size is then the frame the model's pixel bounding boxes refer to.
+    """
+    rgb = resize_to_pixel_budget(image.convert("RGB"), max_pixels=max_pixels)
     buffer = io.BytesIO()
     rgb.save(buffer, format="JPEG", quality=jpeg_quality)
     encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
@@ -406,6 +408,7 @@ class OpenAICompatBackend(BaseVLMBackend):
                     messages.append({"role": turn["role"], "content": turn["content"]})
                 messages.append({"role": "user", "content": user_prompt})
 
+        request_started = time.perf_counter()
         response = client.chat.completions.create(
             model=self.model_name,
             messages=messages,
@@ -416,6 +419,9 @@ class OpenAICompatBackend(BaseVLMBackend):
         return content.strip(), {
             "source_size": encoded_size,
             "coord_space": "auto",
+            "request_ms": round((time.perf_counter() - request_started) * 1000, 2),
+            "prompt_tokens": getattr(getattr(response, "usage", None), "prompt_tokens", None),
+            "completion_tokens": getattr(getattr(response, "usage", None), "completion_tokens", None),
         }
 
 
@@ -585,7 +591,15 @@ class VLMEngine:
                 image_size=(orig_w, orig_h),
             )
 
-        elapsed = round(time.perf_counter() - t0, 3)
+        parse_started = time.perf_counter()
+        elapsed = round(parse_started - t0, 3)
+        metrics = {
+            name: meta[name]
+            for name in ("request_ms", "prompt_tokens", "completion_tokens")
+            if type(meta.get(name)) in (int, float)
+        }
+        if source_size := meta.get("source_size"):
+            metrics["input_width"], metrics["input_height"] = source_size
 
         try:
             parsed_dict = extract_json_from_text(raw_text)
@@ -596,6 +610,7 @@ class VLMEngine:
                 source_size=meta.get("source_size"),
                 coord_space=meta.get("coord_space", "auto"),
             )
+            metrics["parse_ms"] = round((time.perf_counter() - parse_started) * 1000, 2)
             return InferenceResult(
                 extraction=extraction,
                 raw_text=raw_text,
@@ -606,8 +621,10 @@ class VLMEngine:
                 error=None,
                 coord_space="pixel",
                 image_size=(orig_w, orig_h),
+                metrics=metrics,
             )
         except Exception as exc:
+            metrics["parse_ms"] = round((time.perf_counter() - parse_started) * 1000, 2)
             return InferenceResult(
                 extraction=None,
                 raw_text=raw_text,
@@ -617,6 +634,7 @@ class VLMEngine:
                 json_valid=False,
                 error=f"JSON parsing/validation failed: {exc}",
                 image_size=(orig_w, orig_h),
+                metrics=metrics,
             )
 
     def interpret_text(self, system_prompt: str, text: str) -> dict[str, Any]:

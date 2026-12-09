@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import io
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -10,7 +14,10 @@ from PIL import Image
 from starlette.testclient import TestClient
 
 from mobile_app import server as mobile_server
+from mobile_app.dashboard import app as dashboard_app
+from mobile_app.telemetry import ScanTrace
 from src.schema import GroundedField, InferenceResult, LineItem, ReceiptExtraction
+from src.vlm_engine import OpenAICompatBackend, VLMEngine
 
 
 class _StubEngine:
@@ -111,6 +118,9 @@ def test_scan_upload_and_followup_ask(client: TestClient) -> None:
     payload = res_scan.json()
     assert payload["ok"] is True
     assert payload["extraction"]["merchant"]["value"] == "Highlands Coffee"
+    assert [item["category"] for item in payload["extraction"]["items"]] == ["drinks", "drinks"]
+    assert [item["total_price"] for item in payload["extraction"]["items"]] == [90000, 55000]
+    assert payload["item_categories"]["drinks"] == "Drinks"
     assert payload["verification"]["status"] == "MATCH"
     assert payload["grounded_image"].startswith("data:image/jpeg;base64,")
     assert payload["grounded_count"] == 5
@@ -130,3 +140,61 @@ def test_scan_upload_and_followup_ask(client: TestClient) -> None:
 def test_scan_rejects_empty_payload(client: TestClient) -> None:
     res = client.post("/api/scan", data={})
     assert res.status_code == 400
+
+
+def test_dashboard_adds_metrics_without_rewriting_scan_history(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    database = tmp_path / "events.db"
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute("""CREATE TABLE events (
+            id INTEGER PRIMARY KEY, scan TEXT NOT NULL, stage TEXT NOT NULL,
+            outcome TEXT NOT NULL, observed REAL NOT NULL, elapsed REAL NOT NULL
+        )""")
+        db.execute("INSERT INTO events VALUES (1, 'older', 'finished', 'completed', 1, 1)")
+    monkeypatch.setenv("RECEIPTLENS_TELEMETRY_DB", str(database))
+
+    ScanTrace().event("prepared", width=320, height=480, total=156600, request_ms=float("inf"))
+    photo = io.BytesIO()
+    Image.new("RGB", (320, 480)).save(photo, format="JPEG")
+    assert client.post("/api/scan", files={"image": ("private-name.jpg", photo.getvalue(), "image/jpeg")}).json()["ok"]
+
+    response = TestClient(dashboard_app).get("/events")
+    events = response.json()
+    assert events[0]["scan"] == "older"
+    assert events[0]["metrics"] == {}
+    assert events[1]["metrics"] == {"width": 320, "height": 480}
+    scan_events = {event["stage"]: event["metrics"] for event in events[2:]}
+    assert scan_events["prepared"] == {"width": 320, "height": 480}
+    assert scan_events["verified"]["checks_passed"] == scan_events["verified"]["checks_total"] == 3
+    assert scan_events["rendered"] == {
+        "rows": 2, "grouped_rows": 2, "grounded_fields": 5,
+        "has_merchant": 1, "has_date": 1, "has_subtotal": 1, "has_tax": 1, "has_total": 1,
+    }
+    assert "private-name" not in response.text
+    assert "Highlands Coffee" not in response.text
+
+
+def test_api_model_metrics_report_provider_usage_and_resized_input() -> None:
+    response = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content='{"items":[]}'))],
+        usage=SimpleNamespace(prompt_tokens=800, completion_tokens=40),
+    )
+    backend = OpenAICompatBackend(base_url="http://127.0.0.1:11434/v1")
+    backend._client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=lambda **_: response)))
+    engine = VLMEngine(custom_backend=backend)
+
+    result = engine.extract(Image.new("RGB", (2048, 1024)))
+    assert result.json_valid
+    assert result.metrics["request_ms"] >= 0
+    assert result.metrics["parse_ms"] >= 0
+    # Fitted to the 1280-token budget on the 28 px patch grid, aspect ratio kept.
+    assert result.metrics["input_width"] == 1400
+    assert result.metrics["input_height"] == 700
+    assert result.metrics["prompt_tokens"] == 800
+    assert result.metrics["completion_tokens"] == 40
+
+    response.usage = None
+    result = engine.extract(Image.new("RGB", (16, 16)))
+    assert "prompt_tokens" not in result.metrics
+    assert "completion_tokens" not in result.metrics

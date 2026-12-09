@@ -19,14 +19,17 @@ from typing import Any
 
 import anyio
 import uvicorn
-from PIL import Image, ImageOps
+from PIL import Image
 from starlette.applications import Starlette
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
-from starlette.responses import FileResponse, JSONResponse
+from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
+from mobile_app.item_review import grouped_items, review_line_amounts
+from mobile_app.relay import cloud_forward
+from mobile_app.telemetry import ScanTrace
 from src.config import (
     REAL_SAMPLES_DIR,
     RESOLUTION_PRESETS,
@@ -34,6 +37,8 @@ from src.config import (
     get_default_config,
     get_device_display_name,
 )
+from src.image_io import open_oriented_image
+from src.item_categories import ITEM_CATEGORIES, categorize_item
 from src.schema import ReceiptExtraction
 from src.verifier import verify_receipt
 from src.visualizer import count_grounded_fields, draw_grounded_boxes, get_field_legend
@@ -59,7 +64,7 @@ CUSTOMER_STARTER_QUESTIONS: list[str] = [
 ]
 
 # Server-side runtime settings (set once on the laptop, never exposed to customers)
-_SERVER_BACKEND = os.getenv("MOBILE_BACKEND", "gwai" if os.getenv("VERCEL") else "local").strip().lower()
+_SERVER_BACKEND = os.getenv("MOBILE_BACKEND", "api" if os.getenv("VERCEL") else "local").strip().lower()
 _SERVER_RESOLUTION = os.getenv("MOBILE_RESOLUTION", "Balanced (1024 tokens)").strip()
 
 _engine_lock = threading.Lock()
@@ -93,15 +98,13 @@ def _pil_to_data_url(image: Image.Image, max_side: int = 1200, quality: int = 86
 
 def _open_oriented_image(raw_bytes: bytes) -> Image.Image:
     """Open uploaded phone photos while respecting EXIF camera orientation."""
-    img = Image.open(io.BytesIO(raw_bytes))
-    img = ImageOps.exif_transpose(img)
-    return img.convert("RGB")
+    return open_oriented_image(raw_bytes)
 
 
 def _inference_key() -> str:
     if _SERVER_BACKEND == "gwai":
         return os.getenv("GWAI_API_KEY", "").strip()
-    return os.getenv("API_KEY", "").strip()
+    return (os.getenv("API_KEY") or os.getenv("DASHSCOPE_API_KEY") or "").strip()
 
 
 def _get_engine() -> VLMEngine:
@@ -109,7 +112,7 @@ def _get_engine() -> VLMEngine:
     with _engine_lock:
         if _cached_engine is None:
             cfg = get_default_config()
-            if _SERVER_BACKEND == "gwai":
+            if _SERVER_BACKEND in {"api", "gwai"}:
                 cfg.api_key = _inference_key()
             if _SERVER_BACKEND == "local":
                 min_px, max_px = RESOLUTION_PRESETS.get(
@@ -177,7 +180,10 @@ async def service_worker_file(_request: Request) -> FileResponse:
     )
 
 
-async def api_status(_request: Request) -> JSONResponse:
+async def api_status(request: Request) -> Response:
+    relayed = await cloud_forward(request)
+    if relayed is not None:
+        return relayed
     return JSONResponse(
         {
             "ready": not os.getenv("VERCEL") or bool(_inference_key()),
@@ -199,12 +205,22 @@ async def api_sample_file(request: Request) -> FileResponse | JSONResponse:
     return FileResponse(target)
 
 
-async def api_scan(request: Request) -> JSONResponse:
+async def api_scan(request: Request) -> Response:
     """Scan a customer receipt photo and return itemized data, bill verification, and highlighted image."""
+    relayed = await cloud_forward(request)
+    if relayed is not None:
+        return relayed
+    trace = ScanTrace()
+    trace.event("received")
+
+    def rejected(message: str, status_code: int) -> JSONResponse:
+        trace.event("finished", "rejected")
+        return JSONResponse({"error": message}, status_code=status_code)
+
     try:
         form = await request.form()
     except Exception:
-        return JSONResponse({"error": "Could not read uploaded photo."}, status_code=400)
+        return rejected("Could not read uploaded photo.", 400)
 
     image: Image.Image | None = None
     source_name = "receipt.jpg"
@@ -218,35 +234,54 @@ async def api_scan(request: Request) -> JSONResponse:
         finally:
             await upload.close()
         if len(raw) > _MAX_UPLOAD_BYTES:
-            return JSONResponse({"error": "Choose a photo smaller than 4 MB."}, status_code=413)
+            return rejected("Choose a photo smaller than 4 MB.", 413)
         if raw:
             try:
                 image = _open_oriented_image(raw)
                 source_name = getattr(upload, "filename", None) or "receipt.jpg"
             except Exception:
-                return JSONResponse(
-                    {"error": "Unsupported photo format. Please use a JPG, PNG, or WEBP image."},
-                    status_code=400,
-                )
+                return rejected("Unsupported photo format. Please use a JPG, PNG, or WEBP image.", 400)
 
     if image is None and sample_name:
         safe_name = Path(sample_name).name
         target = (REAL_SAMPLES_DIR / safe_name).resolve()
         if not target.exists() or target.parent != REAL_SAMPLES_DIR.resolve():
-            return JSONResponse({"error": "Selected receipt was not found."}, status_code=404)
-        image = Image.open(target).convert("RGB")
+            return rejected("Selected receipt was not found.", 404)
+        image = open_oriented_image(target)
         source_name = safe_name
 
     if image is None:
-        return JSONResponse({"error": "Please take a photo or choose a receipt first."}, status_code=400)
+        return rejected("Please take a photo or choose a receipt first.", 400)
 
     if os.getenv("VERCEL") and not _inference_key():
-        return JSONResponse({"error": "Receipt scanning is temporarily unavailable."}, status_code=503)
+        return rejected("Receipt scanning is temporarily unavailable.", 503)
+
+    trace.event("prepared", width=image.width, height=image.height)
 
     def _run_scan() -> dict[str, Any]:
         engine = _get_engine()
+        trace.event("inference")
         result = engine.extract(image)
+        trace.event("extracted", "readable" if result.extraction else "unreadable", **result.metrics)
         verification = verify_receipt(result.extraction) if result.extraction else None
+
+        verification_metrics = {}
+        if (
+            verification and verification.status == "MISMATCH" and result.extraction
+            and result.extraction.currency == "VND"
+            and result.extraction.items
+        ):
+            trace.event("review")
+            reviewed = review_line_amounts(engine, image, result.extraction)
+            verification_metrics["review_accepted"] = int(reviewed is not result.extraction)
+            result.extraction = reviewed
+            verification = verify_receipt(result.extraction)
+        if verification:
+            verification_metrics.update(
+                checks_passed=sum(check.passed for check in verification.checks),
+                checks_total=len(verification.checks),
+            )
+        trace.event("verified", verification.status if verification else "", **verification_metrics)
 
         grounded_data_url: str | None = None
         legend: list[dict[str, str]] = []
@@ -267,13 +302,32 @@ async def api_scan(request: Request) -> JSONResponse:
         ext_dict = result.extraction.model_dump() if result.extraction else None
         _store_scan(scan_id, image, ext_dict)
 
+        display_extraction = ext_dict
+        if result.extraction and ext_dict:
+            display_extraction = {**ext_dict, "items": [
+                {**row.model_dump(), "category": categorize_item(row.name)}
+                for row in grouped_items(result.extraction.items)
+            ]}
+            field_presence = {
+                f"has_{field}": int(bool(getattr(result.extraction, field).value))
+                for field in ("merchant", "date", "subtotal", "tax", "total")
+            }
+            trace.event(
+                "rendered", str(grounded_count), rows=len(result.extraction.items),
+                grouped_rows=len(display_extraction["items"]), grounded_fields=grounded_count,
+                **field_presence,
+            )
+        else:
+            trace.event("rendered", "0")
+
         return {
             "scan_id": scan_id,
             "source_name": source_name,
             "ok": result.json_valid and ext_dict is not None,
             "error": None if result.json_valid else "We could not read this receipt clearly. Try taking a brighter, straighter photo.",
             "elapsed_sec": result.elapsed_sec,
-            "extraction": ext_dict,
+            "extraction": display_extraction,
+            "item_categories": ITEM_CATEGORIES,
             "verification": verification.model_dump() if verification else None,
             "grounded_count": grounded_count,
             "legend": legend,
@@ -284,16 +338,22 @@ async def api_scan(request: Request) -> JSONResponse:
 
     try:
         payload = await anyio.to_thread.run_sync(_run_scan)
-        return JSONResponse(payload)
+        response = JSONResponse(payload)
+        trace.event("finished", "completed" if payload["ok"] else "unreadable")
+        return response
     except Exception:
+        trace.event("finished", "error")
         return JSONResponse(
             {"error": "Unable to scan receipt right now."},
             status_code=500,
         )
 
 
-async def api_ask(request: Request) -> JSONResponse:
+async def api_ask(request: Request) -> Response:
     """Answer a customer follow-up question about their scanned receipt."""
+    relayed = await cloud_forward(request)
+    if relayed is not None:
+        return relayed
     try:
         body = await request.json()
     except Exception:
