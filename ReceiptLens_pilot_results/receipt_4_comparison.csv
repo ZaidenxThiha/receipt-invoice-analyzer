@@ -1,0 +1,9 @@
+Field,Ground truth,Qwen2.5-VL-3B,LLaVA-NeXT-7B
+Final total,"174,600","174,800","194,000"
+Item names,"1. ICE BLACKCOFFE
+2. AVOCADO COFFEE
+3. CHIKEN KATSU FF","1. ICE BLACKCOFFEE
+2. AVOCADO COFFEE
+3. CHICKEN KATSU FF",1. AVOCADO COFFEE
+Strict JSON valid,Not applicable,False,False
+Parsed after cleanup,Not applicable,True,True

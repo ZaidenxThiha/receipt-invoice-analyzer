@@ -1,0 +1,5 @@
+Field,Ground truth,Qwen2.5-VL-3B,LLaVA-NeXT-7B
+Final total,"11,000","11,000","11,000"
+Item names,1. DONAT GULA,1. DONAT GULA,1. DONAT GULA
+Strict JSON valid,Not applicable,False,False
+Parsed after cleanup,Not applicable,True,True

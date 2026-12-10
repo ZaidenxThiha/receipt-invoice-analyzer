@@ -1,0 +1,7 @@
+Field,Ground truth,Qwen2.5-VL-3B,LLaVA-NeXT-7B
+Final total,"28,000",28.000,Unavailable: output did not parse
+Item names,"1. JASMINE MT ( L )
+2. COCONUT JELLY ( L )","1. JASMINE MT (L)
+2. COCONUT JELLY (L)",Unavailable: output did not parse
+Strict JSON valid,Not applicable,False,False
+Parsed after cleanup,Not applicable,True,False

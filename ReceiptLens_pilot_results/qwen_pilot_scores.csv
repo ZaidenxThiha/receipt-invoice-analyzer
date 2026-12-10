@@ -1,0 +1,11 @@
+sample_id,gt_total,pred_total,total_exact_match,total_numeric_match,gt_item_count,pred_item_count,item_count_match,item_name_tp,item_name_fp,item_name_fn,json_valid,parsed_after_cleanup,schema_valid_after_cleanup,generation_seconds,error,gt_names,pred_names
+0,60.000,60.000,True,True,1,1,True,0,1,1,False,True,True,5.718169838999984,,['-TICKET CP'],['TICKET CP']
+1,91000,91000,True,True,3,3,True,3,0,0,False,True,True,6.035976713999844,,"['J.STB PROMO', 'Y.B.BAT', 'Y.BASO PROM']","['J.STB PROMO', 'Y.B.BAT', 'Y.BASO PROM']"
+2,"28,000",28.000,False,True,2,2,True,0,2,2,False,True,True,6.302589102999718,,"['JASMINE MT ( L )', 'COCONUT JELLY ( L )']","['JASMINE MT (L)', 'COCONUT JELLY (L)']"
+3,"11,000","11,000",True,True,1,1,True,1,0,0,False,True,True,4.227519522999955,,['DONAT GULA'],['DONAT GULA']
+4,"174,600","174,800",False,False,3,3,True,1,2,2,False,True,True,7.29795782500014,,"['ICE BLACKCOFFE', 'AVOCADO COFFEE', 'CHIKEN KATSU FF']","['ICE BLACKCOFFEE', 'AVOCADO COFFEE', 'CHICKEN KATSU FF']"
+5,31.000,31.000,True,True,1,1,True,1,0,0,False,True,True,4.2623965850002605,,['TRAD KY TOAST CARTE'],['TRAD KY TOAST CARTE']
+6,"46,000","46,000",True,True,3,3,True,2,1,1,False,True,True,7.084240048999618,,"['EGG TART', 'CHOCO CUS ARD PASTRY', 'REDBEAN BREAD']","['EGG TART', 'CHOCO CUSTARD PASTRY', 'REDBEAN BREAD']"
+7,"111,000",111.000,False,True,2,1,False,1,0,1,False,True,True,3.814677164999921,,"['Kupon 15', 'ADD CHICKEN BOX']",['ADD CHICKEN BOX']
+8,"50,000","50,000",True,True,3,3,True,0,3,3,False,True,True,6.931888439999966,,"['[REG] BLACK SAKURA', 'COOKIE DOH SAUCES', 'NATA DE COCO']","['1 [REG] BLACK SAKURA', '1 COOKIE DOH SAUCES', '1 NATA DE COCO']"
+9,,36000,False,False,1,1,True,0,1,1,False,True,True,4.2782187100001465,,['Bumbu Kaldu Ayam 1'],['Bumbu Kaldhu Ayam 1']

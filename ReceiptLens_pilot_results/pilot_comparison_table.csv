@@ -1,0 +1,12 @@
+Metric,Qwen2.5-VL-3B,LLaVA-NeXT-7B
+Receipts tested,10,10
+Exact total-string accuracy,60.00%,50.00%
+Numeric total accuracy,80.00%,60.00%
+Item-count accuracy,90.00%,40.00%
+Item-name micro-precision,47.37%,44.44%
+Item-name micro-recall,45.00%,20.00%
+Item-name micro-F1,46.15%,27.59%
+Strict JSON validity,0.00%,0.00%
+Parsed after cleanup,100.00%,90.00%
+Median generation time,5.88 s,5.50 s
+Mean generation time,5.60 s,8.08 s
