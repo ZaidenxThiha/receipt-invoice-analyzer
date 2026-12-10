@@ -87,6 +87,9 @@ def review_line_amounts(
             if float(receipt.items[k].total_price).is_integer()
         ]
     elif len(column) == rows + 1:
+        restored = _restore_skipped_copy(receipt, column)
+        if restored is not None:
+            return restored
         columns = [column[:k] + column[k + 1:] for k in range(len(column))]
     else:
         return receipt
@@ -97,6 +100,36 @@ def review_line_amounts(
         if candidate is not None and all(candidate.items != c.items for c in reconciled):
             reconciled.append(candidate)
     return reconciled[0] if len(reconciled) == 1 else receipt
+
+
+def read_again(engine: VLMEngine, image: Image.Image) -> ReceiptExtraction | None:
+    """Read the photo once more at another size; return it only if that bill adds up exactly."""
+    reader = getattr(engine, "second_reader", lambda: None)()
+    if reader is None:
+        return None
+    receipt = reader.extract(image).extraction
+    if receipt is None or not receipt.items:
+        return None
+    verification = verify_receipt(receipt, abs_tolerance=0, rel_tolerance=0)
+    reconciled = verification.status == "MATCH" and verification.items_sum is not None
+    return receipt if reconciled else None
+
+
+def _restore_skipped_copy(receipt: ReceiptExtraction, column: list[int]) -> ReceiptExtraction | None:
+    """Put back one of two identical neighbouring rows that the first read skipped.
+
+    The re-read column must hold the first read's amounts plus one repeated neighbour,
+    and the restored rows must add up exactly to the printed bill.
+    """
+    first_read = [item.total_price for item in receipt.items]
+    for k in range(1, len(column)):
+        if column[k] == column[k - 1] and column[:k] + column[k + 1:] == first_read:
+            items = receipt.items[:k] + [receipt.items[k - 1].model_copy()] + receipt.items[k:]
+            candidate = receipt.model_copy(update={"items": items})
+            verification = verify_receipt(candidate, abs_tolerance=0, rel_tolerance=0)
+            anchored = verification.extracted_total is not None or verification.extracted_subtotal is not None
+            return candidate if verification.status == "MATCH" and anchored else None
+    return None
 
 
 def _apply_column(receipt: ReceiptExtraction, column: list[int]) -> ReceiptExtraction | None:

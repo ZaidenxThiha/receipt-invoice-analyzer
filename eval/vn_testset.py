@@ -125,7 +125,7 @@ def _make_engine(args: argparse.Namespace):
 
 def _predict(engine, image: Image.Image, app_pipeline: bool) -> tuple[Any, float]:
     """Extract like the mobile app does: one read, plus the amount re-read on a VND mismatch."""
-    from mobile_app.item_review import review_line_amounts
+    from mobile_app.item_review import read_again, review_line_amounts
     from src.verifier import verify_receipt
 
     started = time.perf_counter()
@@ -133,6 +133,8 @@ def _predict(engine, image: Image.Image, app_pipeline: bool) -> tuple[Any, float
     if app_pipeline and result.extraction is not None and result.extraction.currency == "VND":
         if result.extraction.items and verify_receipt(result.extraction).status == "MISMATCH":
             result.extraction = review_line_amounts(engine, image, result.extraction)
+    if app_pipeline and (result.extraction is None or verify_receipt(result.extraction).status != "MATCH"):
+        result.extraction = read_again(engine, image) or result.extraction
     return result, round(time.perf_counter() - started, 3)
 
 

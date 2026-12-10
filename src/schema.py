@@ -80,7 +80,10 @@ _SUMMARY_LABELS = {
 
 _SUMMARY_PREFIX = (
     r"^(?:total (?:sales|items?|qty|quantity|amount|due|bayar|belanja|harga)|sub ?total|grand total"
-    r"|tunai|kembali(?:an)?|uang kembali|tong (?:tien|cong|thanh toan)|tien (?:mat|thua|khach dua))\b"
+    r"|tunai|kembali(?:an)?|uang kembali|tong (?:tien|cong|thanh toan)|tien (?:mat|thua|khach dua)"
+    # "Nhận chuyển khoản qua mọi ứng dụng": the bank-transfer QR line under the total.
+    r"|(?:nhan |thanh toan )?(?:bang |qua )?chuyen khoan"
+    r"|thanh toan (?:bang |qua )?(?:the|tien mat|qr|vi)|quet ma|ma qr)\b"
 )
 _TAX_PREFIX = r"^(?:tax|vat|gst|ppn|pb ?1|service|svc|thue|phi dich vu)\b"
 
@@ -115,6 +118,17 @@ def _item_from_row(row: list | tuple) -> dict[str, Any] | None:
     }
 
 
+def _drop_repeated_totals(items: list["LineItem"], printed: set[float]) -> list["LineItem"]:
+    """Drop trailing rows that repeat the bill amount the rows above already add up to."""
+    for cut in range(len(items) - 1, 1, -1):
+        if items[cut].total_price not in printed:
+            break
+        above = [item.total_price for item in items[:cut]]
+        if None not in above and round(sum(above), 4) == items[cut].total_price:
+            return items[:cut]
+    return items
+
+
 class GroundedField(BaseModel):
     """A receipt field paired with its optional 2D bounding box [x1, y1, x2, y2]."""
 
@@ -143,6 +157,14 @@ class LineItem(BaseModel):
     unit_price: float | None = None
     total_price: float | None = None
     bbox_2d: list[int] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_amount_key(cls, data: Any) -> Any:
+        """A small model sometimes answers {"name", "qty", "amount"} instead of a compact row."""
+        if isinstance(data, dict) and data.get("total_price") is None and data.get("amount") is not None:
+            return {**data, "total_price": data["amount"]}
+        return data
 
     @field_validator("name", mode="before")
     @classmethod
@@ -240,6 +262,11 @@ class ReceiptExtraction(BaseModel):
         for item in self.items:
             item.unit_price = fix_zero_decimal_number(item.unit_price, self.currency)
             item.total_price = fix_zero_decimal_number(item.total_price, self.currency)
+        printed_amounts = {
+            amount for field in (self.subtotal, self.total)
+            if (amount := parse_amount(field.value, self.currency, strict=True)) is not None
+        }
+        self.items = _drop_repeated_totals(self.items, printed_amounts)
         return self
 
     def grounded_fields(self) -> dict[str, GroundedField]:

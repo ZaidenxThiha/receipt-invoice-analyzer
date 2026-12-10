@@ -349,10 +349,27 @@ function renderTimeline(finished) {
   byId("time-chart-empty").hidden = recent.length > 0;
 }
 
+// How many of each model's newest scans the comparison covers (0: every scan).
+const SCOPES = {latest: 1, recent: 5, all: 0};
+const SCOPE_KEY = "receiptlens-comparison-scope";
+let scope = "latest";
+try {
+  const savedScope = localStorage.getItem(SCOPE_KEY);
+  if (savedScope && Object.hasOwn(SCOPES, savedScope)) scope = savedScope;
+} catch { /* Storage can be unavailable; the default still works. */ }
+
+function setScope(next) {
+  scope = next;
+  try { localStorage.setItem(SCOPE_KEY, scope); } catch { /* Keep the choice for this visit only. */ }
+}
+
+// While "Run both models" is working: the last event before it started, otherwise null.
+let runningSince = null;
+
 // Head-to-head measures: [label, stat key, formatter, higher is better (null: no winner), maximum for the bar]
 const MEASURES = [
-  ["Median scan time", "scanTime", formatSeconds, false],
-  ["Median model pass", "modelTime", formatSeconds, false],
+  ["Scan time", "scanTime", formatSeconds, false],
+  ["Model pass", "modelTime", formatSeconds, false],
   ["Key fields found (of 5)", "fields", value => `${fixed(value)} / 5`, true, 5],
   ["Fields highlighted with a box", "highlighted", value => fixed(value), true, 5],
   ["Line items read", "items", value => fixed(value), null],   // more rows is not automatically more correct
@@ -387,10 +404,17 @@ function renderModelCards(stats) {
   const cards = ["local", "cloud"].map(key => {
     const stat = stats.get(key);
     const card = element("article", undefined, `model-card model-card-${key}`);
+    const running = runningSince !== null && (stat?.newestId || 0) <= runningSince;
+    card.classList.toggle("is-running", running);
     const head = element("div", undefined, "model-card-head");
     head.append(element("span", undefined, `legend-swatch model-${key}`), element("h3", modelLabel(key)));
     const big = element("p", stat?.count ? formatSeconds(stat.scanTime) : "—", "model-card-big");
-    const caption = element("p", stat?.count ? "median scan time" : "no scans yet", "model-card-caption");
+    const timing = scope === "latest" ? "latest scan" : "median scan time";
+    const caption = element("p", stat?.count ? timing : stat?.failed ? "receipt could not be read" : "no scans yet", "model-card-caption");
+    if (running) {
+      big.textContent = "Scanning…";
+      caption.textContent = "values update when this model finishes";
+    } else if (stat?.newest) caption.append(` · last scan ${timeLabel(stat.newest)}`);
     const facts = element("dl", undefined, "model-card-facts");
     const fact = (label, value) => {
       const wrap = element("div");
@@ -413,7 +437,9 @@ function renderHeadToHead(stats) {
   byId("head-to-head").replaceChildren(...MEASURES.map(([label, key, format, higherBetter, cap]) => {
     const values = models.map(model => stats.get(model)[key]).filter(value => value !== null && value !== undefined);
     const maximum = cap || Math.max(1e-9, ...values);
-    const best = values.length > 1 && higherBetter !== null ? (higherBetter ? Math.max(...values) : Math.min(...values)) : null;
+    // Values that read the same on screen are a tie, so neither is marked.
+    const distinct = new Set(values.map(format)).size > 1;
+    const best = distinct && higherBetter !== null ? (higherBetter ? Math.max(...values) : Math.min(...values)) : null;
     const group = element("div", undefined, "h2h-row");
     group.append(element("p", label, "h2h-label"));
     for (const model of models) {
@@ -425,7 +451,7 @@ function renderHeadToHead(stats) {
       track.append(fill);
       const shown = value === null || value === undefined ? "—" : format(value);
       const valueText = element("span", shown, "h2h-value");
-      if (best !== null && value === best && values.filter(v => v === best).length === 1) {
+      if (best !== null && value === best) {
         valueText.classList.add("is-best");
         valueText.title = higherBetter ? "Higher is better" : "Lower is better";
       }
@@ -438,14 +464,25 @@ function renderHeadToHead(stats) {
 
 function renderModelComparison(scans) {
   const finished = finishedScans(scans);
+  const limit = SCOPES[scope];
+  const taken = new Map();
+  const newest = new Map();
+  const newestId = new Map();
   const byModel = new Map(Object.keys(modelLabels).map(key => [key, []]));
   const failed = new Map(Object.keys(modelLabels).map(key => [key, 0]));
   for (const scan of finished) {
     const key = byModel.has(scan.at(-1).model) ? scan.at(-1).model : "legacy";
+    newestId.set(key, Math.max(newestId.get(key) || 0, scan.at(-1).id));
+    newest.set(key, Math.max(newest.get(key) || 0, scan.at(-1).observed));
+    if (limit && (key === "legacy" || (taken.get(key) || 0) >= limit)) continue;
+    taken.set(key, (taken.get(key) || 0) + 1);
     if (scan.at(-1).outcome === "completed") byModel.get(key).push(scan);
     else failed.set(key, failed.get(key) + 1);
   }
-  const stats = new Map([...byModel].map(([key, group]) => [key, modelStats(group, failed.get(key))]));
+  const stats = new Map([...byModel].map(([key, group]) => [key, {...modelStats(group, failed.get(key)), newest: newest.get(key), newestId: newestId.get(key)}]));
+  for (const button of byId("comparison-scope").querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.scope === scope));
+  }
   renderModelCards(stats);
   renderHeadToHead(stats);
   const rows = [];
@@ -528,8 +565,14 @@ byId("architecture-flow").addEventListener("click", event => {
   if (button) setStep(button.dataset.step);
 });
 byId("scan-picker").addEventListener("change", () => update(rows));
+byId("comparison-scope").addEventListener("click", event => {
+  const button = event.target.closest("button[data-scope]");
+  if (!button) return;
+  setScope(button.dataset.scope);
+  update(rows);
+});
 
-async function poll() {
+async function refresh() {
   try {
     const response = await fetch("/events", {cache: "no-store", signal: AbortSignal.timeout(5000)});
     if (!response.ok) throw new Error("Dashboard unavailable");
@@ -538,9 +581,12 @@ async function poll() {
     byId("connection").textContent = "Live";
   } catch {
     byId("connection").textContent = "Connection lost, retrying";
-  } finally {
-    setTimeout(poll, 2000);
   }
+}
+
+async function poll() {
+  await refresh();
+  setTimeout(poll, runningSince === null ? 2000 : 500);
 }
 poll();
 
@@ -632,6 +678,10 @@ byId("compare-form").addEventListener("submit", async event => {
   byId("compare-status").textContent = "Scanning with both models…";
   byId("compare-verdict").hidden = true;
   const started = performance.now();
+  await refresh();
+  runningSince = rows.reduce((newest, row) => Math.max(newest, row.id), 0);
+  setScope("latest");
+  update(rows);
   try {
     const response = await fetch("/compare", {method: "POST", body});
     const data = await response.json();
@@ -647,6 +697,8 @@ byId("compare-form").addEventListener("submit", async event => {
   } catch (error) {
     byId("compare-status").textContent = error.message || "Comparison failed. Check that the scanner is running.";
   } finally {
+    runningSince = null;
+    await refresh();
     button.disabled = false;
   }
 });

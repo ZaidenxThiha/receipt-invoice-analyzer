@@ -1,12 +1,15 @@
 """Regression checks for repeated receipt rows and printed line amounts."""
 
+import json
 from types import SimpleNamespace
 
 from PIL import Image
 
-from mobile_app.item_review import grouped_items, review_line_amounts
+from mobile_app.item_review import grouped_items, read_again, review_line_amounts
+from src.config import AppConfig
 from src.schema import ReceiptExtraction
 from src.verifier import verify_receipt
+from src.vlm_engine import VLMEngine
 
 
 def test_reread_corrects_multiplied_amounts_before_grouping():
@@ -163,3 +166,90 @@ def test_reread_two_amounts_short_is_rejected():
     receipt = _pipu_receipt()
     short = '{"amounts":%s}' % _PIPU_COLUMN[:-2]
     assert review_line_amounts(_engine_returning(short), Image.new("RGB", (20, 20)), receipt) is receipt
+
+
+def _bill(rows: list, total: str = "667,000 đ") -> ReceiptExtraction:
+    return ReceiptExtraction.model_validate({
+        "currency": "VND", "language": "vi", "items": rows,
+        "subtotal": [total, [1, 1, 9, 9]], "total": [total, [1, 1, 9, 9]],
+    })
+
+
+class _ColumnBackend:
+    def __init__(self, amounts: list) -> None:
+        self.amounts = amounts
+
+    def generate(self, **_kwargs):
+        return json.dumps({"amounts": self.amounts}), {}
+
+
+class _ColumnEngine:
+    def __init__(self, amounts: list) -> None:
+        self.backend = _ColumnBackend(amounts)
+
+
+def test_bank_transfer_line_is_not_an_item_but_tea_is() -> None:
+    receipt = _bill([
+        ["XÔI XOÀI", 1, "657,000"], ["Trà vị đào", 1, "10,000"],
+        ["Tổng tiền", 1, "667,000 đ"], ["Nhận chuyển khoản qua mọi ứng dụng", 1, "667,000 đ"],
+    ])
+    assert [item.name for item in receipt.items] == ["XÔI XOÀI", "Trà vị đào"]
+    assert verify_receipt(receipt).status == "MATCH"
+
+
+def test_trailing_row_repeating_the_bill_total_is_dropped_only_when_rows_add_up() -> None:
+    rows = [["XÔI XOÀI", 1, "657,000"], ["TRÀ ĐÁ", 1, "10,000"]]
+    assert len(_bill([*rows, ["Dòng lạ", 1, "667,000"]]).items) == 2
+    # The rows above do not explain the total, so nothing is thrown away.
+    assert len(_bill([["XÔI XOÀI", 1, "600,000"], ["TRÀ ĐÁ", 1, "10,000"], ["Dòng lạ", 1, "667,000"]]).items) == 3
+    assert len(_bill([["LẨU", 1, "667,000"]]).items) == 1
+
+
+def test_items_answered_with_an_amount_key_keep_their_price() -> None:
+    receipt = _bill([{"name": "LẨU", "qty": 1, "amount": "667,000"}])
+    assert receipt.items[0].total_price == 667000
+
+
+def test_skipped_copy_is_restored_only_when_the_reread_confirms_it() -> None:
+    receipt = _bill([["LẨU", 1, "517,000"], ["XÔI XOÀI", 1, "70,000"], ["KHĂN ƯỚT", 1, "10,000"]])
+    fixed = review_line_amounts(_ColumnEngine([517000, 70000, 70000, 10000]), None, receipt)
+    assert [item.total_price for item in fixed.items] == [517000, 70000, 70000, 10000]
+    assert fixed.items[2].name == "XÔI XOÀI"
+    assert review_line_amounts(_ColumnEngine([517000, 70000, 10000, 10000]), None, receipt) is receipt
+
+
+def test_second_read_is_kept_only_when_its_bill_adds_up() -> None:
+    good = _bill([["LẨU", 1, "597,000"], ["XÔI XOÀI", 1, "70,000"]])
+    bad = _bill([["LẨU", 1, "597,000"]])
+
+    def engine(receipt):
+        reader = SimpleNamespace(extract=lambda _image: SimpleNamespace(extraction=receipt))
+        return SimpleNamespace(second_reader=lambda: reader)
+
+    assert read_again(engine(good), None) is good
+    assert read_again(engine(bad), None) is None
+    assert read_again(engine(None), None) is None
+    assert read_again(SimpleNamespace(), None) is None
+
+
+def test_ollama_gets_photo_and_prompt_in_one_turn(monkeypatch) -> None:
+    sent = []
+
+    def post(url, json, timeout):
+        sent.append((url, json))
+        return SimpleNamespace(raise_for_status=lambda: None,
+                               json=lambda: {"message": {"content": "{}"}, "eval_count": 1})
+
+    monkeypatch.setattr("src.vlm_engine.httpx.post", post)
+    config = AppConfig(api_base_url="http://127.0.0.1:11434/v1", api_model_name="qwen2.5vl:3b")
+    engine = VLMEngine(config=config)
+    photo = Image.new("RGB", (2000, 3000))
+    engine.extract(photo)
+    engine.second_reader().extract(photo)
+    url, body = sent[0]
+    assert url == "http://127.0.0.1:11434/api/chat"
+    assert [turn["role"] for turn in body["messages"]] == ["system", "user"]
+    assert len(body["messages"][1]["images"]) == 1 and body["messages"][1]["content"]
+    assert sent[0][1]["messages"][1]["images"] != sent[1][1]["messages"][1]["images"]
+    hosted = VLMEngine(config=AppConfig(api_base_url="https://example.com/v1", api_key="test"))
+    assert hosted.second_reader() is None

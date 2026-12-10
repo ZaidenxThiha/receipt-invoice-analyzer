@@ -230,3 +230,12 @@ ol, ul { padding: 0; list-style: none; margin: 8px 0 0; }
   .model-cards, .h2h { grid-template-columns: minmax(0, 1fr); }
   .model-card-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.scope { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.scope button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font: inherit; font-size: .875rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.scope button + button { border-left: 1px solid var(--line); }
+.scope button[aria-pressed="true"] { background: var(--blue); color: #fff; }
+.scope button:focus-visible { outline: 2px solid var(--blue); outline-offset: -4px; }
+
+.model-card.is-running .model-card-big { color: var(--blue); }
+.model-card.is-running .model-card-facts { opacity: .45; }

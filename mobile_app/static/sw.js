@@ -1,5 +1,5 @@
 /* ReceiptLens PWA Service Worker: caches the mobile app shell for instant native-like launches. */
-const CACHE_NAME = "receiptlens-shell-v9";
+const CACHE_NAME = "receiptlens-shell-v10";
 const SHELL_ASSETS = [
   "/",
   "/manifest.webmanifest",

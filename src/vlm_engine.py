@@ -10,6 +10,7 @@ import time
 from abc import ABC, abstractmethod
 from typing import Any, Literal
 
+import httpx
 from PIL import Image
 
 from src.config import AppConfig, DEFAULT_REQUEST_TIMEOUT, get_default_config
@@ -372,6 +373,64 @@ class OpenAICompatBackend(BaseVLMBackend):
         }
 
 
+def _is_ollama(base_url: str) -> bool:
+    return ":11434" in base_url
+
+
+class OllamaBackend(OpenAICompatBackend):
+    """Ollama's own chat API.
+
+    Its OpenAI-style endpoint splits the photo and the prompt into separate turns, which
+    makes the 3B model copy footer lines into the items and repeat rows until cut off.
+    """
+
+    # The small model reads the narrow amount column better slightly above the hosted budget.
+    FIRST_READ_PIXELS = 1_300_000
+
+    def __init__(self, *args: Any, max_pixels: int = FIRST_READ_PIXELS, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.max_pixels = max_pixels
+
+    def generate(
+        self,
+        image: Image.Image | None,
+        system_prompt: str,
+        user_prompt: str,
+        history: list[dict[str, str]] | None = None,
+        max_new_tokens: int | None = None,
+    ) -> tuple[str, dict[str, Any]]:
+        turns = [{"role": t["role"], "content": t["content"]} for t in history or []]
+        turns.append({"role": "user", "content": user_prompt})
+        encoded_size = None
+        if image is not None:
+            data_url, encoded_size = encode_image_to_base64(image, max_pixels=self.max_pixels)
+            turns[0] = {**turns[0], "images": [data_url.split(",", 1)[1]]}
+
+        started = time.perf_counter()
+        response = httpx.post(
+            f"{self.base_url.rstrip('/').removesuffix('/v1')}/api/chat",
+            json={
+                "model": self.model_name,
+                "messages": [{"role": "system", "content": system_prompt}, *turns],
+                "stream": False,
+                "options": {
+                    "temperature": self.temperature,
+                    "num_predict": max_new_tokens or self.max_new_tokens,
+                },
+            },
+            timeout=self.timeout,
+        )
+        response.raise_for_status()
+        answer = response.json()
+        return answer["message"]["content"].strip(), {
+            "source_size": encoded_size,
+            "coord_space": self.coord_space,
+            "request_ms": round((time.perf_counter() - started) * 1000, 2),
+            "prompt_tokens": answer.get("prompt_eval_count"),
+            "completion_tokens": answer.get("eval_count"),
+        }
+
+
 class VLMEngine:
     """Receipt extraction and follow-up questions over an OpenAI-compatible vision API."""
 
@@ -386,7 +445,8 @@ class VLMEngine:
         if custom_backend is not None:
             self.backend = custom_backend
         elif backend == "api":
-            self.backend = OpenAICompatBackend(
+            backend_class = OllamaBackend if _is_ollama(self.config.api_base_url) else OpenAICompatBackend
+            self.backend = backend_class(
                 base_url=self.config.api_base_url,
                 api_key=self.config.api_key,
                 model_name=self.config.api_model_name,
@@ -401,6 +461,14 @@ class VLMEngine:
     @property
     def model_name(self) -> str:
         return self.backend.model_name
+
+    def second_reader(self) -> "VLMEngine | None":
+        """The same local model at another image size, for a bill that does not add up."""
+        if not isinstance(self.backend, OllamaBackend):
+            return None
+        reader = VLMEngine(config=self.config)
+        reader.backend.max_pixels = API_MAX_PIXELS
+        return reader
 
     def extract(self, image: Image.Image) -> InferenceResult:
         """Run structured receipt extraction + visual grounding with latency tracking."""

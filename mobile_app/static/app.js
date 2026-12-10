@@ -420,13 +420,15 @@
   // The model reads about 1 megapixel, so a full camera photo (12 MP, 2-4 MB) is mostly
   // wasted upload time on mobile data. Shrink to ~1.3 MP, a little above what the server
   // sends the model, so its own resize still picks the final size. The canvas also applies EXIF rotation.
-  const UPLOAD_MAX_PIXELS = 1_300_000;
+  // The 3B model on the Mac pairs names with amounts more reliably from a sharper photo.
+  const UPLOAD_MAX_PIXELS = { local: 2_000_000, cloud: 1_300_000 };
   const UPLOAD_MAX_SIDE = 2400;
   const UPLOAD_KEEP_BYTES = 400_000;
 
   async function prepareReceiptUpload(file) {
     const url = URL.createObjectURL(file);
     try {
+      const maxPixels = UPLOAD_MAX_PIXELS[currentModel()?.id] ?? UPLOAD_MAX_PIXELS.cloud;
       const image = new Image();
       image.src = url;
       await image.decode();
@@ -434,7 +436,7 @@
       const height = image.naturalHeight;
       const scale = Math.min(
         1,
-        Math.sqrt(UPLOAD_MAX_PIXELS / (width * height)),
+        Math.sqrt(maxPixels / (width * height)),
         UPLOAD_MAX_SIDE / Math.max(width, height),
       );
       if (scale === 1 && file.size <= UPLOAD_KEEP_BYTES) return file;

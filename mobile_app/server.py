@@ -12,6 +12,7 @@ import io
 import os
 import socket
 import threading
+import time
 import uuid
 from collections import OrderedDict
 from functools import lru_cache
@@ -29,7 +30,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from mobile_app.item_review import grouped_items, review_line_amounts
+from mobile_app.item_review import grouped_items, read_again, review_line_amounts
 from mobile_app.relay import cloud_forward
 from mobile_app.telemetry import ScanTrace
 from src.config import REAL_SAMPLES_DIR, get_default_config
@@ -315,6 +316,7 @@ async def api_scan(request: Request) -> Response:
 
     def _run_scan() -> dict[str, Any]:
         engine = _get_engine(choice)
+        scan_started = time.perf_counter()
         trace.event("inference")
         result = engine.extract(image)
         trace.event("extracted", "readable" if result.extraction else "unreadable", **result.metrics)
@@ -332,6 +334,18 @@ async def api_scan(request: Request) -> Response:
             verification_metrics["review_accepted"] = int(reviewed is not result.extraction)
             result.extraction = reviewed
             verification = verify_receipt(result.extraction)
+        if choice == "local" and (verification is None or verification.status != "MATCH"):
+            # Only a second read whose bill adds up exactly replaces the first one.
+            if not verification_metrics:
+                trace.event("review")
+            second = read_again(engine, image)
+            verification_metrics["review_accepted"] = int(
+                second is not None or bool(verification_metrics.get("review_accepted"))
+            )
+            if second is not None:
+                result.extraction, result.json_valid = second, True
+                verification = verify_receipt(second)
+            result.elapsed_sec = round(time.perf_counter() - scan_started, 3)
         if verification:
             verification_metrics.update(
                 checks_passed=sum(check.passed for check in verification.checks),
