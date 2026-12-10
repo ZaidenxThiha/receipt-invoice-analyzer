@@ -1,0 +1,25 @@
+{
+  "summary": {
+    "num_receipts": 10,
+    "total_exact_string_accuracy_pct": 60.0,
+    "total_numeric_accuracy_pct": 80.0,
+    "item_count_accuracy_pct": 90.0,
+    "item_name_micro_precision_pct": 47.368421052631575,
+    "item_name_micro_recall_pct": 45.0,
+    "item_name_micro_f1_pct": 46.15384615384615,
+    "strict_json_validity_pct": 0.0,
+    "parsed_after_cleanup_pct": 100.0,
+    "schema_valid_after_cleanup_pct": 100.0,
+    "median_generation_seconds": 5.877073276499914,
+    "mean_generation_seconds": 5.595363395299955
+  },
+  "scoring_rules": {
+    "items": "Named parents and nested sub-items; duplicates retained",
+    "names": "NFC, casefold, collapse whitespace; retain punctuation and accents",
+    "matching": "Multiset exact normalized names; order not scored",
+    "amounts": "CORD-specific integer/thousands normalization",
+    "missing_total": "Matches only an explicit null prediction",
+    "content_metrics": "Cleaned schema-valid predictions; failures retained",
+    "currency": "Not scored"
+  }
+}

@@ -1,0 +1,491 @@
+{
+  "model_id": "llava-hf/llava-v1.6-mistral-7b-hf",
+  "dataset": "naver-clova-ix/cord-v2",
+  "split": "test",
+  "dataset_fingerprint": "1203e8de0a129f13",
+  "sample_ids": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "prompt": "Read this receipt and return only a JSON object with this structure:\n{\n  \"currency\": \"currency code or null\",\n  \"total\": \"printed final total as a string, or null\",\n  \"items\": [\n    {\"name\": \"item name exactly as printed\"}\n  ]\n}\n\nRules:\n- Extract purchase rows only, in printed order.\n- Keep repeated purchase rows separate.\n- Preserve the original language and spelling.\n- Do not include payment, subtotal, tax, or discount lines as items.\n- Use the printed final total; do not calculate a replacement.\n- Do not add explanations or Markdown fences.",
+  "max_new_tokens": 512,
+  "do_sample": false,
+  "quantization": "4-bit NF4, double quantization, float16 compute",
+  "image_processing": {
+    "_processor_class": "LlavaNextProcessor",
+    "aspect_ratio_setting": "anyres",
+    "image_processor_type": "LlavaNextImageProcessor",
+    "do_resize": true,
+    "size": {
+      "shortest_edge": 336
+    },
+    "image_grid_pinpoints": [
+      [
+        336,
+        672
+      ],
+      [
+        672,
+        336
+      ],
+      [
+        672,
+        672
+      ],
+      [
+        1008,
+        336
+      ],
+      [
+        336,
+        1008
+      ]
+    ],
+    "resample": 3,
+    "do_center_crop": true,
+    "crop_size": {
+      "height": 336,
+      "width": 336
+    },
+    "do_rescale": true,
+    "rescale_factor": 0.00392156862745098,
+    "do_normalize": true,
+    "image_mean": [
+      0.48145466,
+      0.4578275,
+      0.40821073
+    ],
+    "image_std": [
+      0.26862954,
+      0.26130258,
+      0.27577711
+    ],
+    "do_pad": true,
+    "do_convert_rgb": true
+  },
+  "gpu": "Tesla T4",
+  "torch_version": "2.14.1+cu130",
+  "transformers_version": "4.57.1",
+  "hub_version": "0.36.2",
+  "timing": "Generation only; one earlier sample used as warm-up",
+  "results": [
+    {
+      "sample_id": 0,
+      "ground_truth": {
+        "menu": {
+          "nm": "-TICKET CP",
+          "num": "901016",
+          "cnt": "2",
+          "price": "60.000",
+          "itemsubtotal": "60.000"
+        },
+        "sub_total": {
+          "subtotal_price": "60.000",
+          "discount_price": "-60.000",
+          "tax_price": "5.455"
+        },
+        "total": {
+          "total_price": "60.000",
+          "creditcardprice": "60.000",
+          "menuqty_cnt": "2.00"
+        }
+      },
+      "error": null,
+      "generation_seconds": 6.014020729000094,
+      "generated_tokens": 62,
+      "hit_token_limit": false,
+      "raw_response": "```json\n{\n  \"currency\": null,\n  \"total\": \"60,000\",\n  \"items\": [\n    {\"name\": \"EDC CIMB NIGA NO: xxx730\"}\n  ]\n}\n``` ",
+      "json_valid": false,
+      "prediction": null,
+      "parsed_after_cleanup": true,
+      "prediction_after_cleanup": {
+        "currency": null,
+        "total": "60,000",
+        "items": [
+          {
+            "name": "EDC CIMB NIGA NO: xxx730"
+          }
+        ]
+      }
+    },
+    {
+      "sample_id": 1,
+      "ground_truth": {
+        "menu": [
+          {
+            "nm": "J.STB PROMO",
+            "price": "17500"
+          },
+          {
+            "nm": "Y.B.BAT",
+            "price": "46000"
+          },
+          {
+            "nm": "Y.BASO PROM",
+            "price": "27500"
+          }
+        ],
+        "total": {
+          "total_price": "91000",
+          "cashprice": "91000"
+        }
+      },
+      "error": null,
+      "generation_seconds": 4.919387403999735,
+      "generated_tokens": 54,
+      "hit_token_limit": false,
+      "raw_response": "```json\n{\n  \"currency\": null,\n  \"total\": \"91000\",\n  \"items\": [\n    {\"name\": \"J.STB PROMOTION\"}\n  ]\n}\n``` ",
+      "json_valid": false,
+      "prediction": null,
+      "parsed_after_cleanup": true,
+      "prediction_after_cleanup": {
+        "currency": null,
+        "total": "91000",
+        "items": [
+          {
+            "name": "J.STB PROMOTION"
+          }
+        ]
+      }
+    },
+    {
+      "sample_id": 2,
+      "ground_truth": {
+        "menu": {
+          "nm": "JASMINE MT ( L )",
+          "cnt": "1",
+          "price": "24,000",
+          "sub": {
+            "nm": "COCONUT JELLY ( L )",
+            "price": "4,000"
+          }
+        },
+        "sub_total": {
+          "subtotal_price": "28,000"
+        },
+        "total": {
+          "total_price": "28,000",
+          "cashprice": "100,000",
+          "changeprice": "72,000",
+          "menuqty_cnt": "1"
+        }
+      },
+      "error": null,
+      "generation_seconds": 32.60085128599985,
+      "generated_tokens": 512,
+      "hit_token_limit": true,
+      "raw_response": "```json\n{\n  \"currency\": null,\n  \"total\": \"28,000\",\n  \"items\": [\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n    {\"name\": \"Coconut Jelly (L)\"},\n   ",
+      "json_valid": false,
+      "prediction": null,
+      "parsed_after_cleanup": false,
+      "prediction_after_cleanup": null
+    },
+    {
+      "sample_id": 3,
+      "ground_truth": {
+        "menu": {
+          "nm": "DONAT GULA",
+          "unitprice": "@11000",
+          "cnt": "1X",
+          "price": "11,000"
+        },
+        "sub_total": {
+          "subtotal_price": "11,000"
+        },
+        "total": {
+          "total_price": "11,000",
+          "cashprice": "11,000",
+          "menuqty_cnt": "1.00xITEMs"
+        }
+      },
+      "error": null,
+      "generation_seconds": 4.9547259559999475,
+      "generated_tokens": 53,
+      "hit_token_limit": false,
+      "raw_response": "```json\n{\n  \"currency\": null,\n  \"total\": \"11,000\",\n  \"items\": [\n    {\"name\": \"DONAT GULA\"}\n  ]\n}\n``` ",
+      "json_valid": false,
+      "prediction": null,
+      "parsed_after_cleanup": true,
+      "prediction_after_cleanup": {
+        "currency": null,
+        "total": "11,000",
+        "items": [
+          {
+            "name": "DONAT GULA"
+          }
+        ]
+      }
+    },
+    {
+      "sample_id": 4,
+      "ground_truth": {
+        "menu": [
+          {
+            "nm": "ICE BLACKCOFFE",
+            "cnt": "2",
+            "price": "82,000"
+          },
+          {
+            "nm": "AVOCADO COFFEE",
+            "cnt": "1",
+            "price": "61,000"
+          },
+          {
+            "nm": "CHIKEN KATSU FF",
+            "cnt": "1",
+            "price": "51,000"
+          }
+        ],
+        "sub_total": {
+          "subtotal_price": "194,000",
+          "discount_price": "19,400"
+        },
+        "total": {
+          "total_price": "174,600",
+          "cashprice": "200,000",
+          "changeprice": "25,400"
+        }
+      },
+      "error": null,
+      "generation_seconds": 5.338028879999911,
+      "generated_tokens": 55,
+      "hit_token_limit": false,
+      "raw_response": "```json\n{\n  \"currency\": null,\n  \"total\": \"194,000\",\n  \"items\": [\n    {\"name\": \"AVOCADO COFFEE\"}\n  ]\n}\n``` ",
+      "json_valid": false,
+      "prediction": null,
+      "parsed_after_cleanup": true,
+      "prediction_after_cleanup": {
+        "currency": null,
+        "total": "194,000",
+        "items": [
+          {
+            "name": "AVOCADO COFFEE"
+          }
+        ]
+      }
+    },
+    {
+      "sample_id": 5,
+      "ground_truth": {
+        "menu": {
+          "nm": "TRAD KY TOAST CARTE",
+          "price": "28.182"
+        },
+        "sub_total": {
+          "subtotal_price": "28.182",
+          "tax_price": "2.818"
+        },
+        "total": {
+          "total_price": "31.000",
+          "cashprice": "31.000",
+          "menuqty_cnt": "1.00"
+        }
+      },
+      "error": null,
+      "generation_seconds": 4.863080789999913,
+      "generated_tokens": 56,
+      "hit_token_limit": false,
+      "raw_response": "```json\n{\n  \"currency\": null,\n  \"total\": \"31.000\",\n  \"items\": [\n    {\"name\": \"SUBTOTAL 1.00\"}\n  ]\n}\n``` ",
+      "json_valid": false,
+      "prediction": null,
+      "parsed_after_cleanup": true,
+      "prediction_after_cleanup": {
+        "currency": null,
+        "total": "31.000",
+        "items": [
+          {
+            "name": "SUBTOTAL 1.00"
+          }
+        ]
+      }
+    },
+    {
+      "sample_id": 6,
+      "ground_truth": {
+        "menu": [
+          {
+            "nm": "EGG TART",
+            "cnt": "1",
+            "price": "13,000"
+          },
+          {
+            "nm": "CHOCO CUS ARD PASTRY",
+            "cnt": "2",
+            "price": "24,000"
+          },
+          {
+            "nm": "REDBEAN BREAD",
+            "cnt": "1",
+            "price": "9,000"
+          }
+        ],
+        "total": {
+          "total_price": "46,000",
+          "cashprice": "50,000",
+          "changeprice": "4,000"
+        }
+      },
+      "error": null,
+      "generation_seconds": 4.731407391000175,
+      "generated_tokens": 51,
+      "hit_token_limit": false,
+      "raw_response": "```json\n{\n  \"currency\": null,\n  \"total\": \"46,000\",\n  \"items\": [\n    {\"name\": \"EGG TART\"}\n  ]\n}\n``` ",
+      "json_valid": false,
+      "prediction": null,
+      "parsed_after_cleanup": true,
+      "prediction_after_cleanup": {
+        "currency": null,
+        "total": "46,000",
+        "items": [
+          {
+            "name": "EGG TART"
+          }
+        ]
+      }
+    },
+    {
+      "sample_id": 7,
+      "ground_truth": {
+        "menu": {
+          "nm": "Kupon 15",
+          "price": "100,000",
+          "sub": {
+            "nm": "ADD CHICKEN BOX",
+            "price": "909"
+          }
+        },
+        "sub_total": {
+          "subtotal_price": "100,909",
+          "tax_price": "10,091"
+        },
+        "total": {
+          "total_price": "111,000",
+          "cashprice": "Rp. 111,000"
+        }
+      },
+      "error": null,
+      "generation_seconds": 5.668894630000068,
+      "generated_tokens": 60,
+      "hit_token_limit": false,
+      "raw_response": "```json\n{\n  \"currency\": null,\n  \"total\": \"11,000\",\n  \"items\": [\n    {\"name\": \"KUPON 15 ADO CHICKEN BOX\"}\n  ]\n}\n``` ",
+      "json_valid": false,
+      "prediction": null,
+      "parsed_after_cleanup": true,
+      "prediction_after_cleanup": {
+        "currency": null,
+        "total": "11,000",
+        "items": [
+          {
+            "name": "KUPON 15 ADO CHICKEN BOX"
+          }
+        ]
+      }
+    },
+    {
+      "sample_id": 8,
+      "ground_truth": {
+        "menu": {
+          "nm": "[REG] BLACK SAKURA",
+          "cnt": "1",
+          "price": "45,455",
+          "sub": [
+            {
+              "nm": "COOKIE DOH SAUCES",
+              "cnt": "1",
+              "price": "0"
+            },
+            {
+              "nm": "NATA DE COCO",
+              "cnt": "1",
+              "price": "0"
+            }
+          ]
+        },
+        "sub_total": {
+          "subtotal_price": "45,455",
+          "tax_price": "4,545",
+          "etc": "0"
+        },
+        "total": {
+          "total_price": "50,000",
+          "creditcardprice": "50,000"
+        }
+      },
+      "error": null,
+      "generation_seconds": 5.9983012369998505,
+      "generated_tokens": 74,
+      "hit_token_limit": false,
+      "raw_response": "```json\n{\n  \"currency\": null,\n  \"total\": \"50,000\",\n  \"items\": [\n    {\"name\": \"1(REG) BLACK SAKURA 1 COOKIE DOH SAUCES 1 NATA DE COCO\"}\n  ]\n}\n``` ",
+      "json_valid": false,
+      "prediction": null,
+      "parsed_after_cleanup": true,
+      "prediction_after_cleanup": {
+        "currency": null,
+        "total": "50,000",
+        "items": [
+          {
+            "name": "1(REG) BLACK SAKURA 1 COOKIE DOH SAUCES 1 NATA DE COCO"
+          }
+        ]
+      }
+    },
+    {
+      "sample_id": 9,
+      "ground_truth": {
+        "menu": {
+          "nm": "Bumbu Kaldu Ayam 1",
+          "unitprice": "36000",
+          "price": "36000"
+        },
+        "sub_total": {
+          "subtotal_price": "36000"
+        },
+        "total": {
+          "cashprice": "50000",
+          "changeprice": "14000"
+        }
+      },
+      "error": null,
+      "generation_seconds": 5.670163461000357,
+      "generated_tokens": 55,
+      "hit_token_limit": false,
+      "raw_response": "```json\n{\n  \"currency\": null,\n  \"total\": \"38000\",\n  \"items\": [\n    {\"name\": \"Bumbu Kaldu Ayam 1\"}\n  ]\n}\n``` ",
+      "json_valid": false,
+      "prediction": null,
+      "parsed_after_cleanup": true,
+      "prediction_after_cleanup": {
+        "currency": null,
+        "total": "38000",
+        "items": [
+          {
+            "name": "Bumbu Kaldu Ayam 1"
+          }
+        ]
+      }
+    }
+  ],
+  "environment": {
+    "python": "3.13.18 (main, Oct 26 2026, 15:28:15) [GCC 13.3.0]",
+    "packages": {
+      "torch": "2.14.1+cu130",
+      "transformers": "4.57.1",
+      "huggingface-hub": "0.36.2",
+      "accelerate": "1.16.0",
+      "bitsandbytes": "0.50.2",
+      "qwen-vl-utils": "0.0.14",
+      "datasets": "5.0.1",
+      "Pillow": "13.0.0",
+      "pandas": "2.2.3",
+      "matplotlib": "3.10.0"
+    }
+  },
+  "model_revision": "2424fdd47412fccc66d91719126b420e9fbd7065"
+}
